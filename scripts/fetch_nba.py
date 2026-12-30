@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import urllib.request
 from datetime import datetime
 from nba_api.stats.endpoints import (
     leaguestandingsv3,
@@ -14,6 +15,7 @@ from nba_api.stats.static import teams
 OUTPUT_PATH = "public/nba_data.json"
 SEASON = "2026-27"
 
+
 def safe_call(fn, *args, **kwargs):
     for attempt in range(3):
         try:
@@ -23,6 +25,39 @@ def safe_call(fn, *args, **kwargs):
             print(f"Próba {attempt + 1} nieudana: {e}")
             time.sleep(3)
     return None
+
+
+def fetch_injuries():
+    """Pobiera aktualne statusy kontuzji z publicznego API ESPN (bez klucza)."""
+    url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+    injuries_map = {}
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        for team_block in raw.get("injuries", []):
+            for item in team_block.get("injuries", []):
+                athlete = item.get("athlete", {})
+                name = athlete.get("displayName", "").strip().lower()
+                status_raw = str(item.get("status", "")).upper()
+                if "OUT" in status_raw:
+                    short_status = "OUT"
+                elif "DOUBTFUL" in status_raw:
+                    short_status = "D"
+                elif "QUESTIONABLE" in status_raw or "DAY-TO-DAY" in status_raw:
+                    short_status = "GTD"
+                else:
+                    short_status = status_raw[:3] if status_raw else "INJ"
+                comment = item.get("shortComment", "") or item.get("longComment", "")
+                if name:
+                    injuries_map[name] = {
+                        "status": short_status,
+                        "detail": comment[:80],
+                    }
+    except Exception as e:
+        print(f"Nie udało się pobrać kontuzji: {e}")
+    return injuries_map
+
 
 def main():
     os.makedirs("public", exist_ok=True)
@@ -70,7 +105,7 @@ def main():
         leaguegamefinder.LeagueGameFinder,
         season_nullable=SEASON,
         league_id_nullable="00",
-        season_type_nullable="Regular Season"
+        season_type_nullable="Regular Season",
     )
     recent_games = []
     if games_ep:
@@ -93,12 +128,14 @@ def main():
     players_ep = safe_call(
         leaguedashplayerstats.LeagueDashPlayerStats,
         season=SEASON,
-        per_mode_detailed="PerGame"
+        per_mode_detailed="PerGame",
     )
     players_list = []
     if players_ep:
         df_p = players_ep.get_data_frames()[0]
-        df_p = df_p[df_p["GP"] >= 1].sort_values(["TEAM_ABBREVIATION", "PTS"], ascending=[True, False])
+        df_p = df_p[df_p["GP"] >= 1].sort_values(
+            ["TEAM_ABBREVIATION", "PTS"], ascending=[True, False]
+        )
         for _, row in df_p.iterrows():
             pts = float(row["PTS"])
             reb = float(row["REB"])
@@ -117,12 +154,12 @@ def main():
                 "pra": round(pts + reb + ast, 1),
             })
 
-    # 5. GAME LOGI (ostatnie 15 meczów każdego zawodnika — 1 zapytanie dla całej ligi)
+    # 5. GAME LOGI (ostatnie 15 meczów każdego zawodnika)
     logs_ep = safe_call(
         leaguegamelog.LeagueGameLog,
         season=SEASON,
         player_or_team_abbreviation="P",
-        season_type_all_star="Regular Season"
+        season_type_all_star="Regular Season",
     )
     player_logs = {}
     if logs_ep:
@@ -151,6 +188,9 @@ def main():
                     "min": int(row["MIN"]) if row["MIN"] is not None else 0,
                 })
 
+    # 6. Kontuzje (ESPN)
+    injuries_map = fetch_injuries()
+
     payload = {
         "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
         "season": SEASON,
@@ -161,12 +201,18 @@ def main():
         "recent_games": recent_games,
         "players": players_list,
         "player_logs": player_logs,
+        "injuries": injuries_map,
     }
 
     with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    print(f"Zapisano: {len(today_games)} meczów dziś, {len(standings_list)} drużyn, {len(players_list)} graczy, logi dla {len(player_logs)} graczy.")
+    print(
+        f"Zapisano: {len(today_games)} meczów dziś, {len(standings_list)} drużyn, "
+        f"{len(players_list)} graczy, logi dla {len(player_logs)} graczy, "
+        f"{len(injuries_map)} kontuzji."
+    )
+
 
 if __name__ == "__main__":
     main()

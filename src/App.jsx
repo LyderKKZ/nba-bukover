@@ -1,56 +1,71 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Search, RefreshCw, TrendingUp, Users, Star, Trash2, ChevronLeft, ChevronRight, Swords, BarChart3 } from 'lucide-react';
+import {
+  Calendar,
+  Search,
+  RefreshCw,
+  TrendingUp,
+  Users,
+  Star,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  Swords,
+  BarChart3,
+} from 'lucide-react';
 
 const FALLBACK_DATA = {
-  updated_at: "Dane podglądowe (uruchom scripts/fetch_nba.py lub GitHub Action)",
-  season: "2026-27",
-  today_date: "2026-12-31",
+  updated_at: 'Dane podglądowe (uruchom scripts/fetch_nba.py lub GitHub Action)',
+  season: '2026-27',
+  today_date: '2026-12-31',
   today_games: [
-    { game_id: "t1", visitor_team_id: 1610612761, home_team_id: 1610612738, status: "01:30 CET" },
-    { game_id: "t2", visitor_team_id: 1610612743, home_team_id: 1610612760, status: "02:00 CET" },
+    { game_id: 't1', visitor_team_id: 1610612761, home_team_id: 1610612738, status: '01:30 CET' },
+    { game_id: 't2', visitor_team_id: 1610612743, home_team_id: 1610612760, status: '02:00 CET' },
   ],
   standings: [
-    { team_id: 1610612738, city: "Boston", name: "Celtics", conference: "East", wins: 24, losses: 7, win_pct: 0.774, home: "13-2", road: "11-5", l10: "8-2", streak: "W4", ppg: 119.4, opp_ppg: 108.2, diff: 11.2 },
-    { team_id: 1610612739, city: "Cleveland", name: "Cavaliers", conference: "East", wins: 26, losses: 5, win_pct: 0.839, home: "15-1", road: "11-4", l10: "9-1", streak: "W6", ppg: 121.1, opp_ppg: 109.8, diff: 11.3 },
-    { team_id: 1610612760, city: "Oklahoma City", name: "Thunder", conference: "West", wins: 25, losses: 5, win_pct: 0.833, home: "14-2", road: "11-3", l10: "9-1", streak: "W5", ppg: 116.8, opp_ppg: 103.5, diff: 13.3 },
-    { team_id: 1610612743, city: "Denver", name: "Nuggets", conference: "West", wins: 19, losses: 11, win_pct: 0.633, home: "11-4", road: "8-7", l10: "7-3", streak: "W2", ppg: 118.2, opp_ppg: 114.9, diff: 3.3 },
-    { team_id: 1610612761, city: "Toronto", name: "Raptors", conference: "East", wins: 12, losses: 19, win_pct: 0.387, home: "8-7", road: "4-12", l10: "4-6", streak: "L1", ppg: 111.5, opp_ppg: 116.4, diff: -4.9 },
+    { team_id: 1610612738, city: 'Boston', name: 'Celtics', conference: 'East', wins: 24, losses: 7, win_pct: 0.774, home: '13-2', road: '11-5', l10: '8-2', streak: 'W4', ppg: 119.4, opp_ppg: 108.2, diff: 11.2 },
+    { team_id: 1610612739, city: 'Cleveland', name: 'Cavaliers', conference: 'East', wins: 26, losses: 5, win_pct: 0.839, home: '15-1', road: '11-4', l10: '9-1', streak: 'W6', ppg: 121.1, opp_ppg: 109.8, diff: 11.3 },
+    { team_id: 1610612760, city: 'Oklahoma City', name: 'Thunder', conference: 'West', wins: 25, losses: 5, win_pct: 0.833, home: '14-2', road: '11-3', l10: '9-1', streak: 'W5', ppg: 116.8, opp_ppg: 103.5, diff: 13.3 },
+    { team_id: 1610612743, city: 'Denver', name: 'Nuggets', conference: 'West', wins: 19, losses: 11, win_pct: 0.633, home: '11-4', road: '8-7', l10: '7-3', streak: 'W2', ppg: 118.2, opp_ppg: 114.9, diff: 3.3 },
+    { team_id: 1610612761, city: 'Toronto', name: 'Raptors', conference: 'East', wins: 12, losses: 19, win_pct: 0.387, home: '8-7', road: '4-12', l10: '4-6', streak: 'L1', ppg: 111.5, opp_ppg: 116.4, diff: -4.9 },
   ],
   teams_meta: [
-    { id: 1610612738, abbreviation: "BOS", full_name: "Boston Celtics" },
-    { id: 1610612739, abbreviation: "CLE", full_name: "Cleveland Cavaliers" },
-    { id: 1610612760, abbreviation: "OKC", full_name: "Oklahoma City Thunder" },
-    { id: 1610612743, abbreviation: "DEN", full_name: "Denver Nuggets" },
-    { id: 1610612761, abbreviation: "TOR", full_name: "Toronto Raptors" },
+    { id: 1610612738, abbreviation: 'BOS', full_name: 'Boston Celtics' },
+    { id: 1610612739, abbreviation: 'CLE', full_name: 'Cleveland Cavaliers' },
+    { id: 1610612760, abbreviation: 'OKC', full_name: 'Oklahoma City Thunder' },
+    { id: 1610612743, abbreviation: 'DEN', full_name: 'Denver Nuggets' },
+    { id: 1610612761, abbreviation: 'TOR', full_name: 'Toronto Raptors' },
   ],
   recent_games: [
-    { game_id: "001", date: "2026-12-29", team_abbr: "BOS", matchup: "BOS vs. TOR", wl: "W", pts: 124, reb: 46, ast: 29, fg3m: 18 },
-    { game_id: "002", date: "2026-12-29", team_abbr: "TOR", matchup: "TOR @ BOS", wl: "L", pts: 106, reb: 41, ast: 23, fg3m: 10 },
-    { game_id: "003", date: "2026-12-29", team_abbr: "DEN", matchup: "DEN @ OKC", wl: "L", pts: 111, reb: 43, ast: 26, fg3m: 11 },
-    { game_id: "004", date: "2026-12-29", team_abbr: "OKC", matchup: "OKC vs. DEN", wl: "W", pts: 119, reb: 45, ast: 27, fg3m: 15 },
+    { game_id: '001', date: '2026-12-29', team_abbr: 'BOS', matchup: 'BOS vs. TOR', wl: 'W', pts: 124, reb: 46, ast: 29, fg3m: 18 },
+    { game_id: '002', date: '2026-12-29', team_abbr: 'TOR', matchup: 'TOR @ BOS', wl: 'L', pts: 106, reb: 41, ast: 23, fg3m: 10 },
+    { game_id: '003', date: '2026-12-29', team_abbr: 'DEN', matchup: 'DEN @ OKC', wl: 'L', pts: 111, reb: 43, ast: 26, fg3m: 11 },
+    { game_id: '004', date: '2026-12-29', team_abbr: 'OKC', matchup: 'OKC vs. DEN', wl: 'W', pts: 119, reb: 45, ast: 27, fg3m: 15 },
   ],
   players: [
-    { id: 1, name: "Nikola Jokic", team: "DEN", team_id: 1610612743, gp: 29, min: 36.4, pts: 30.2, reb: 13.1, ast: 9.8, fg3m: 2.1, pra: 53.1 },
-    { id: 2, name: "Shai Gilgeous-Alexander", team: "OKC", team_id: 1610612760, gp: 30, min: 34.1, pts: 31.4, reb: 5.5, ast: 6.2, fg3m: 2.0, pra: 43.1 },
-    { id: 3, name: "Jayson Tatum", team: "BOS", team_id: 1610612738, gp: 28, min: 36.2, pts: 28.5, reb: 8.9, ast: 5.6, fg3m: 3.7, pra: 43.0 },
-    { id: 4, name: "Scottie Barnes", team: "TOR", team_id: 1610612761, gp: 25, min: 34.8, pts: 20.4, reb: 8.1, ast: 6.9, fg3m: 1.5, pra: 35.4 },
-    { id: 5, name: "Donovan Mitchell", team: "CLE", team_id: 1610612739, gp: 30, min: 32.5, pts: 24.8, reb: 4.6, ast: 4.9, fg3m: 3.8, pra: 34.3 },
-    { id: 6, name: "RJ Barrett", team: "TOR", team_id: 1610612761, gp: 26, min: 33.6, pts: 22.7, reb: 6.4, ast: 5.8, fg3m: 1.9, pra: 34.9 },
+    { id: 1, name: 'Nikola Jokic', team: 'DEN', team_id: 1610612743, gp: 29, min: 36.4, pts: 30.2, reb: 13.1, ast: 9.8, fg3m: 2.1, pra: 53.1 },
+    { id: 2, name: 'Shai Gilgeous-Alexander', team: 'OKC', team_id: 1610612760, gp: 30, min: 34.1, pts: 31.4, reb: 5.5, ast: 6.2, fg3m: 2.0, pra: 43.1 },
+    { id: 3, name: 'Jayson Tatum', team: 'BOS', team_id: 1610612738, gp: 28, min: 36.2, pts: 28.5, reb: 8.9, ast: 5.6, fg3m: 3.7, pra: 43.0 },
+    { id: 4, name: 'Scottie Barnes', team: 'TOR', team_id: 1610612761, gp: 25, min: 34.8, pts: 20.4, reb: 8.1, ast: 6.9, fg3m: 1.5, pra: 35.4 },
+    { id: 5, name: 'Donovan Mitchell', team: 'CLE', team_id: 1610612739, gp: 30, min: 32.5, pts: 24.8, reb: 4.6, ast: 4.9, fg3m: 3.8, pra: 34.3 },
+    { id: 6, name: 'RJ Barrett', team: 'TOR', team_id: 1610612761, gp: 26, min: 33.6, pts: 22.7, reb: 6.4, ast: 5.8, fg3m: 1.9, pra: 34.9 },
   ],
   player_logs: {
-    "1": [
-      { date: "12-29", opp: "OKC", wl: "L", pts: 34, reb: 14, ast: 10, fg3m: 2, pra: 58, min: 38 },
-      { date: "12-27", opp: "CLE", wl: "W", pts: 29, reb: 12, ast: 9, fg3m: 1, pra: 50, min: 35 },
-      { date: "12-25", opp: "PHX", wl: "W", pts: 27, reb: 15, ast: 11, fg3m: 3, pra: 53, min: 37 },
-      { date: "12-22", opp: "NOP", wl: "W", pts: 31, reb: 11, ast: 8, fg3m: 2, pra: 50, min: 36 },
-      { date: "12-20", opp: "POR", wl: "L", pts: 26, reb: 13, ast: 9, fg3m: 1, pra: 48, min: 35 },
-      { date: "12-18", opp: "SAC", wl: "W", pts: 35, reb: 14, ast: 12, fg3m: 3, pra: 61, min: 39 },
-      { date: "12-15", opp: "LAC", wl: "W", pts: 28, reb: 10, ast: 7, fg3m: 2, pra: 45, min: 34 },
-      { date: "12-13", opp: "WAS", wl: "W", pts: 40, reb: 16, ast: 8, fg3m: 3, pra: 64, min: 36 },
-      { date: "12-11", opp: "ATL", wl: "L", pts: 24, reb: 12, ast: 11, fg3m: 1, pra: 47, min: 37 },
-      { date: "12-09", opp: "CHI", wl: "W", pts: 32, reb: 15, ast: 9, fg3m: 2, pra: 56, min: 36 },
-    ]
-  }
+    '1': [
+      { date: '12-29', opp: 'OKC', wl: 'L', pts: 34, reb: 14, ast: 10, fg3m: 2, pra: 58, min: 38 },
+      { date: '12-27', opp: 'CLE', wl: 'W', pts: 29, reb: 12, ast: 9, fg3m: 1, pra: 50, min: 35 },
+      { date: '12-25', opp: 'PHX', wl: 'W', pts: 27, reb: 15, ast: 11, fg3m: 3, pra: 53, min: 37 },
+      { date: '12-22', opp: 'NOP', wl: 'W', pts: 31, reb: 11, ast: 8, fg3m: 2, pra: 50, min: 36 },
+      { date: '12-20', opp: 'POR', wl: 'L', pts: 26, reb: 13, ast: 9, fg3m: 1, pra: 48, min: 35 },
+      { date: '12-18', opp: 'SAC', wl: 'W', pts: 35, reb: 14, ast: 12, fg3m: 3, pra: 61, min: 39 },
+      { date: '12-15', opp: 'LAC', wl: 'W', pts: 28, reb: 10, ast: 7, fg3m: 2, pra: 45, min: 34 },
+      { date: '12-13', opp: 'WAS', wl: 'W', pts: 40, reb: 16, ast: 8, fg3m: 3, pra: 64, min: 36 },
+      { date: '12-11', opp: 'ATL', wl: 'L', pts: 24, reb: 12, ast: 11, fg3m: 1, pra: 47, min: 37 },
+      { date: '12-09', opp: 'CHI', wl: 'W', pts: 32, reb: 15, ast: 9, fg3m: 2, pra: 56, min: 36 },
+    ],
+  },
+  injuries: {
+    'scottie barnes': { status: 'GTD', detail: 'Ankle (dane podglądowe)' },
+  },
 };
 
 export default function App() {
@@ -91,7 +106,8 @@ export default function App() {
             ...json,
             players: json.players && json.players.length > 0 ? json.players : FALLBACK_DATA.players,
             today_games: json.today_games || [],
-            player_logs: json.player_logs || {}
+            player_logs: json.player_logs || {},
+            injuries: json.injuries || {},
           };
           setData(loaded);
           if (loaded.today_games.length > 0) {
@@ -116,6 +132,81 @@ export default function App() {
         setIsFallback(true);
       });
   }, []);
+
+  const getInjury = (name) => {
+    if (!name || !data?.injuries) return null;
+    return data.injuries[name.trim().toLowerCase()] || null;
+  };
+
+  const renderInjuryBadge = (name) => {
+    const inj = getInjury(name);
+    if (!inj) return null;
+    const isOut = inj.status === 'OUT';
+    return (
+      <span
+        title={inj.detail || inj.status}
+        style={{
+          fontSize: 9,
+          fontWeight: 900,
+          padding: '2px 5px',
+          borderRadius: 4,
+          background: isOut ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.22)',
+          color: isOut ? '#f87171' : '#fbbf24',
+          border: `1px solid ${isOut ? 'rgba(239,68,68,0.4)' : 'rgba(245,158,11,0.4)'}`,
+          marginLeft: 4,
+          flexShrink: 0,
+        }}
+      >
+        {inj.status}
+      </span>
+    );
+  };
+
+  const getMatchupTips = (away, home, projTotal) => {
+    if (!away || !home) return [];
+    const tips = [];
+
+    if (projTotal >= 232) {
+      tips.push({
+        type: 'over',
+        text: `Wysokie tempo: szacowana suma to aż ${projTotal.toFixed(1)} pkt — warto szukać linii Over.`,
+      });
+    } else if (projTotal <= 214) {
+      tips.push({
+        type: 'under',
+        text: `Defensywne starcie: szacowana suma to tylko ${projTotal.toFixed(1)} pkt — ostrożnie z wysokimi Overami.`,
+      });
+    }
+
+    const diffGap = Math.abs(away.diff - home.diff);
+    if (diffGap >= 10) {
+      const fav = away.diff > home.diff ? away.name : home.name;
+      tips.push({
+        type: 'warn',
+        text: `Duża różnica klasy (${fav} ma wyraźną przewagę w DIFF) — ryzyko blowoutu i krótszych minut liderów w 4Q.`,
+      });
+    } else if (diffGap <= 3.5) {
+      tips.push({
+        type: 'good',
+        text: `Wyrównane zestawienie (zbliżone DIFF) — liderzy powinni zagrać pełne minuty do końca.`,
+      });
+    }
+
+    if (home.opp_ppg >= 116) {
+      tips.push({
+        type: 'over',
+        text: `Słaba obrona gospodarzy (${home.opp_ppg.toFixed(1)} traconych pkt/mecz) — sprzyja punktom liderów gości.`,
+      });
+    }
+    if (away.opp_ppg >= 116) {
+      tips.push({
+        type: 'over',
+        text: `Słaba obrona gości (${away.opp_ppg.toFixed(1)} traconych pkt/mecz) — sprzyja punktom liderów gospodarzy.`,
+      });
+    }
+
+    return tips;
+  };
 
   const openPlayer = (player, initialStat = 'pts') => {
     setSelectedPlayer(player);
@@ -198,7 +289,6 @@ export default function App() {
     return data.recent_games.filter((g) => g.team_abbr === abbr).slice(0, 8);
   }, [selectedTeam, data]);
 
-  // Hit Rate calculations for selectedPlayer
   const playerLogs = useMemo(() => {
     if (!selectedPlayer || !data?.player_logs) return [];
     return data.player_logs[String(selectedPlayer.id)] || [];
@@ -251,12 +341,17 @@ export default function App() {
               Sezon {data.season} • {data.players?.length || 0} graczy • {data.updated_at}
             </div>
           </div>
-          <span style={{
-            fontSize: 10, fontWeight: 700, padding: '4px 8px', borderRadius: 999,
-            background: isFallback ? 'rgba(245, 158, 11, 0.15)' : 'rgba(34, 197, 94, 0.15)',
-            color: isFallback ? '#fbbf24' : '#4ade80',
-            border: `1px solid ${isFallback ? 'rgba(245, 158, 11, 0.3)' : 'rgba(34, 197, 94, 0.3)'}`
-          }}>
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 700,
+              padding: '4px 8px',
+              borderRadius: 999,
+              background: isFallback ? 'rgba(245, 158, 11, 0.15)' : 'rgba(34, 197, 94, 0.15)',
+              color: isFallback ? '#fbbf24' : '#4ade80',
+              border: `1px solid ${isFallback ? 'rgba(245, 158, 11, 0.3)' : 'rgba(34, 197, 94, 0.3)'}`,
+            }}
+          >
             {isFallback ? 'TRYB DEMO' : 'LIVE JSON'}
           </span>
         </div>
@@ -269,8 +364,18 @@ export default function App() {
             <button
               onClick={() => setSelectedPlayer(null)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 4, background: '#1e293b', border: '1px solid #334155',
-                color: '#f8fafc', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#1e293b',
+                border: '1px solid #334155',
+                color: '#f8fafc',
+                borderRadius: 8,
+                padding: '8px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                marginBottom: 12,
               }}
             >
               <ChevronLeft size={16} /> Wróć
@@ -279,10 +384,17 @@ export default function App() {
             <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 14, marginBottom: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{selectedPlayer.name}</h2>
+                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {selectedPlayer.name} {renderInjuryBadge(selectedPlayer.name)}
+                  </h2>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
                     {selectedPlayer.team} • {selectedPlayer.gp} meczów • {selectedPlayer.min} min/mecz
                   </div>
+                  {getInjury(selectedPlayer.name)?.detail && (
+                    <div style={{ fontSize: 11, color: '#fbbf24', marginTop: 3 }}>
+                      Raport: {getInjury(selectedPlayer.name).detail}
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={(e) => toggleWatch(selectedPlayer, e)}
@@ -290,7 +402,14 @@ export default function App() {
                     background: watchlist.some((w) => w.id === selectedPlayer.id) ? 'rgba(250, 204, 21, 0.18)' : '#0f172a',
                     border: `1px solid ${watchlist.some((w) => w.id === selectedPlayer.id) ? '#facc15' : '#334155'}`,
                     color: watchlist.some((w) => w.id === selectedPlayer.id) ? '#facc15' : '#94a3b8',
-                    borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    fontSize: 11,
+                    fontWeight: 700,
                   }}
                 >
                   <Star size={14} fill={watchlist.some((w) => w.id === selectedPlayer.id) ? '#facc15' : 'none'} />
@@ -306,17 +425,22 @@ export default function App() {
                 <div><div style={{ fontSize: 9, color: '#64748b' }}>PRA</div><div style={{ fontSize: 13, fontWeight: 800, color: propStat === 'pra' ? '#22c55e' : '#f59e0b' }}>{selectedPlayer.pra}</div></div>
               </div>
 
-              {/* STAT SELECTOR */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
                 {['pts', 'reb', 'ast', 'fg3m', 'pra'].map((st) => (
                   <button
                     key={st}
                     onClick={() => changePropStat(st)}
                     style={{
-                      flex: 1, padding: '7px 0', borderRadius: 8, border: '1px solid #334155',
+                      flex: 1,
+                      padding: '7px 0',
+                      borderRadius: 8,
+                      border: '1px solid #334155',
                       background: propStat === st ? '#22c55e' : '#0f172a',
                       color: propStat === st ? '#052e16' : '#cbd5e1',
-                      fontWeight: 800, fontSize: 11, cursor: 'pointer', textTransform: 'uppercase'
+                      fontWeight: 800,
+                      fontSize: 11,
+                      cursor: 'pointer',
+                      textTransform: 'uppercase',
                     }}
                   >
                     {st === 'fg3m' ? '3PM' : st}
@@ -324,7 +448,6 @@ export default function App() {
                 ))}
               </div>
 
-              {/* LINE INPUT */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a', borderRadius: 10, padding: '8px 12px', marginBottom: 12 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>Linia Over / Under:</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -346,7 +469,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* HIT RATE CARDS */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
                 {[
                   { label: 'L5', s: hitRateStats.l5 },
@@ -363,7 +485,6 @@ export default function App() {
                 ))}
               </div>
 
-              {/* BAR CHART */}
               {playerLogs.length === 0 ? (
                 <div style={{ background: '#0f172a', borderRadius: 10, padding: 18, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>
                   Brak zapisanych game logów dla tego zawodnika w pliku <code>nba_data.json</code>. Uruchom zaktualizowany <code>scripts/fetch_nba.py</code>.
@@ -374,16 +495,17 @@ export default function App() {
                     <BarChart3 size={14} color="#22c55e" /> Ostatnie {playerLogs.length} meczów (od lewej: najstarszy → najnowszy)
                   </div>
                   <div style={{ position: 'relative', height: 150, display: 'flex', alignItems: 'flex-end', gap: 4, paddingBottom: 22 }}>
-                    {/* DASHED LINE FOR PROP */}
-                    <div style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: `${22 + Math.min(100, (propLine / maxLogVal) * 100) * 1.1}px`,
-                      borderTop: '2px dashed #facc15',
-                      zIndex: 2,
-                      pointerEvents: 'none'
-                    }}>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: `${22 + Math.min(100, (propLine / maxLogVal) * 100) * 1.1}px`,
+                        borderTop: '2px dashed #facc15',
+                        zIndex: 2,
+                        pointerEvents: 'none',
+                      }}
+                    >
                       <span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9, fontWeight: 800, background: '#facc15', color: '#0f172a', padding: '1px 4px', borderRadius: 3 }}>
                         {propLine}
                       </span>
@@ -396,16 +518,8 @@ export default function App() {
                       return (
                         <div key={`${g.date}-${i}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 1 }}>
                           <div style={{ fontSize: 9, fontWeight: 800, color: isOver ? '#4ade80' : '#f87171', marginBottom: 2 }}>{val}</div>
-                          <div style={{
-                            width: '100%',
-                            maxWidth: 26,
-                            height: `${barHeight}px`,
-                            borderRadius: '4px 4px 0 0',
-                            background: isOver ? '#22c55e' : '#ef4444',
-                          }} />
-                          <div style={{ fontSize: 8, color: '#94a3b8', marginTop: 4, position: 'absolute', bottom: -18, whiteSpace: 'nowrap' }}>
-                            {g.opp}
-                          </div>
+                          <div style={{ width: '100%', maxWidth: 26, height: `${barHeight}px`, borderRadius: '4px 4px 0 0', background: isOver ? '#22c55e' : '#ef4444' }} />
+                          <div style={{ fontSize: 8, color: '#94a3b8', marginTop: 4, position: 'absolute', bottom: -18, whiteSpace: 'nowrap' }}>{g.opp}</div>
                         </div>
                       );
                     })}
@@ -414,7 +528,6 @@ export default function App() {
               )}
             </div>
 
-            {/* RAW GAME LOG TABLE */}
             {playerLogs.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontSize: 12, fontWeight: 800, color: '#cbd5e1' }}>Historia meczów</div>
@@ -424,7 +537,9 @@ export default function App() {
                   return (
                     <div key={`${g.date}-${i}`} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>{g.date} • vs {g.opp} <span style={{ fontSize: 11, color: g.wl === 'W' ? '#4ade80' : '#f87171' }}>({g.wl})</span></div>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>
+                          {g.date} • vs {g.opp} <span style={{ fontSize: 11, color: g.wl === 'W' ? '#4ade80' : '#f87171' }}>({g.wl})</span>
+                        </div>
                         <div style={{ fontSize: 10, color: '#94a3b8' }}>MIN {g.min} • PTS {g.pts} • REB {g.reb} • AST {g.ast} • 3PM {g.fg3m}</div>
                       </div>
                       <span style={{ fontSize: 12, fontWeight: 900, padding: '3px 8px', borderRadius: 6, background: isOver ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)', color: isOver ? '#4ade80' : '#f87171' }}>
@@ -442,8 +557,18 @@ export default function App() {
             <button
               onClick={() => setSelectedTeam(null)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 4, background: '#1e293b', border: '1px solid #334155',
-                color: '#f8fafc', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#1e293b',
+                border: '1px solid #334155',
+                color: '#f8fafc',
+                borderRadius: 8,
+                padding: '8px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                marginBottom: 12,
               }}
             >
               <ChevronLeft size={16} /> Wróć do tabeli
@@ -457,11 +582,7 @@ export default function App() {
                     {selectedTeam.conference === 'East' ? 'Wschód' : 'Zachód'} • Bilans: <strong style={{ color: '#f8fafc' }}>{selectedTeam.wins}-{selectedTeam.losses}</strong> ({(selectedTeam.win_pct * 100).toFixed(1)}%)
                   </div>
                 </div>
-                <span style={{
-                  fontSize: 12, fontWeight: 800, padding: '4px 9px', borderRadius: 6,
-                  background: String(selectedTeam.streak).startsWith('W') ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)',
-                  color: String(selectedTeam.streak).startsWith('W') ? '#4ade80' : '#f87171'
-                }}>
+                <span style={{ fontSize: 12, fontWeight: 800, padding: '4px 9px', borderRadius: 6, background: String(selectedTeam.streak).startsWith('W') ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)', color: String(selectedTeam.streak).startsWith('W') ? '#4ade80' : '#f87171' }}>
                   {selectedTeam.streak}
                 </span>
               </div>
@@ -483,8 +604,8 @@ export default function App() {
                   <div key={p.id} onClick={() => openPlayer(p, sortBy)} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: 10, cursor: 'pointer' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 4 }}>
-                          {p.name} <ChevronRight size={14} color="#64748b" />
+                        <div style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {p.name} {renderInjuryBadge(p.name)} <ChevronRight size={14} color="#64748b" />
                         </div>
                         <div style={{ fontSize: 11, color: '#94a3b8' }}>{p.gp} meczów • {p.min} min</div>
                       </div>
@@ -494,7 +615,14 @@ export default function App() {
                           background: isSaved ? 'rgba(250, 204, 21, 0.18)' : '#0f172a',
                           border: `1px solid ${isSaved ? '#facc15' : '#334155'}`,
                           color: isSaved ? '#facc15' : '#94a3b8',
-                          borderRadius: 6, padding: '4px 8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700
+                          borderRadius: 6,
+                          padding: '4px 8px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 10,
+                          fontWeight: 700,
                         }}
                       >
                         <Star size={12} fill={isSaved ? '#facc15' : 'none'} />
@@ -567,7 +695,11 @@ export default function App() {
                             style={{
                               background: isActive ? 'rgba(34, 197, 94, 0.16)' : '#1e293b',
                               border: `1px solid ${isActive ? '#22c55e' : '#334155'}`,
-                              borderRadius: 10, padding: '10px 8px', color: '#f8fafc', cursor: 'pointer', textAlign: 'center'
+                              borderRadius: 10,
+                              padding: '10px 8px',
+                              color: '#f8fafc',
+                              cursor: 'pointer',
+                              textAlign: 'center',
                             }}
                           >
                             <div style={{ fontWeight: 800, fontSize: 14 }}>{vAbbr} <span style={{ color: '#64748b' }}>@</span> {hAbbr}</div>
@@ -579,7 +711,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* H2H MATCHUP CALCULATOR */}
                 <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 14, padding: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 800, marginBottom: 12 }}>
                     <Swords size={16} color="#22c55e" /> Porównanie drużyn (H2H Matchup)
@@ -601,13 +732,42 @@ export default function App() {
 
                   {awayTeam && homeTeam && (
                     <>
-                      <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.14), rgba(56,189,248,0.14))', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px', textAlign: 'center', marginBottom: 12 }}>
+                      <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.14), rgba(56,189,248,0.14))', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px', textAlign: 'center', marginBottom: 10 }}>
                         <div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>Szacowana suma punktów (Projected Total)</div>
                         <div style={{ fontSize: 26, fontWeight: 900, color: '#22c55e', lineHeight: 1.2, marginTop: 2 }}>{projectedTotal.toFixed(1)} PKT</div>
                         <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
                           {getTeamAbbr(awayTeam.team_id) || awayTeam.name}: <strong>{projectedAwayPts.toFixed(1)}</strong> • {getTeamAbbr(homeTeam.team_id) || homeTeam.name}: <strong>{projectedHomePts.toFixed(1)}</strong>
                         </div>
                       </div>
+
+                      {/* AUTOMATYCZNE TIPY MECZOWE */}
+                      {getMatchupTips(awayTeam, homeTeam, projectedTotal).length > 0 && (
+                        <div style={{ marginBottom: 12 }}>
+                          {getMatchupTips(awayTeam, homeTeam, projectedTotal).map((tip, i) => (
+                            <div
+                              key={i}
+                              style={{
+                                fontSize: 11,
+                                padding: '7px 10px',
+                                borderRadius: 8,
+                                marginBottom: 6,
+                                background:
+                                  tip.type === 'over'
+                                    ? 'rgba(34,197,94,0.12)'
+                                    : tip.type === 'under'
+                                    ? 'rgba(56,189,248,0.12)'
+                                    : tip.type === 'warn'
+                                    ? 'rgba(245,158,11,0.12)'
+                                    : 'rgba(148,163,184,0.12)',
+                                border: '1px solid #334155',
+                                color: '#e2e8f0',
+                              }}
+                            >
+                              <strong>Tip:</strong> {tip.text}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
                         {[
@@ -639,7 +799,10 @@ export default function App() {
                               return (
                                 <div key={p.id} onClick={() => openPlayer(p, 'pts')} style={{ background: '#0f172a', borderRadius: 8, padding: 8, border: '1px solid #1e293b', cursor: 'pointer' }}>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <div style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 110 }}>{p.name}</div>
+                                    <div style={{ fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', overflow: 'hidden', maxWidth: 120 }}>
+                                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+                                      {renderInjuryBadge(p.name)}
+                                    </div>
                                     <button onClick={(e) => toggleWatch(p, e)} style={{ background: 'none', border: 'none', color: isSaved ? '#facc15' : '#475569', cursor: 'pointer', padding: 0 }}>
                                       <Star size={12} fill={isSaved ? '#facc15' : 'none'} />
                                     </button>
@@ -692,8 +855,12 @@ export default function App() {
               <div>
                 <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
                   {[
-                    { key: 'pts', label: 'PTS' }, { key: 'reb', label: 'REB' }, { key: 'ast', label: 'AST' },
-                    { key: 'fg3m', label: '3PM' }, { key: 'pra', label: 'PRA' }, { key: 'min', label: 'MIN' },
+                    { key: 'pts', label: 'PTS' },
+                    { key: 'reb', label: 'REB' },
+                    { key: 'ast', label: 'AST' },
+                    { key: 'fg3m', label: '3PM' },
+                    { key: 'pra', label: 'PRA' },
+                    { key: 'min', label: 'MIN' },
                   ].map((s) => (
                     <button key={s.key} onClick={() => setSortBy(s.key)} style={{ flex: 1, minWidth: 52, padding: '8px 6px', borderRadius: 8, border: '1px solid #334155', background: sortBy === s.key ? '#22c55e' : '#1e293b', color: sortBy === s.key ? '#052e16' : '#cbd5e1', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}>
                       {s.label}
@@ -708,8 +875,8 @@ export default function App() {
                       <div key={p.id} onClick={() => openPlayer(p, sortBy === 'min' ? 'pts' : sortBy)} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12, cursor: 'pointer' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <div>
-                            <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 4 }}>
-                              {p.name} <ChevronRight size={15} color="#64748b" />
+                            <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                              {p.name} {renderInjuryBadge(p.name)} <ChevronRight size={15} color="#64748b" />
                             </div>
                             <div style={{ fontSize: 11, color: '#94a3b8' }}>{p.team} • {p.gp} meczów • {p.min} min/mecz</div>
                           </div>
@@ -787,7 +954,10 @@ export default function App() {
                     <div key={p.id} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <div onClick={() => openPlayer(p, 'pts')} style={{ cursor: 'pointer' }}>
-                          <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name} <span style={{ color: '#94a3b8', fontSize: 12 }}>({p.team})</span></div>
+                          <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                            {p.name} <span style={{ color: '#94a3b8', fontSize: 12, marginLeft: 4 }}>({p.team})</span>
+                            {renderInjuryBadge(p.name)}
+                          </div>
                           <div style={{ fontSize: 11, color: '#22c55e', fontWeight: 600 }}>{p.pts} PTS • {p.reb} REB • {p.ast} AST • PRA {p.pra}</div>
                         </div>
                         <button onClick={(e) => toggleWatch(p, e)} style={{ background: 'rgba(239,68,68,0.15)', border: 'none', color: '#f87171', borderRadius: 8, padding: 6, cursor: 'pointer' }}>
