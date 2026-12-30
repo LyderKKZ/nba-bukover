@@ -22,7 +22,7 @@ def main():
     os.makedirs("public", exist_ok=True)
     print(f"Start pobierania pełnych danych dla sezonu {SEASON}...")
 
-    # 1. Tabela i bilanse drużyn
+    # 1. Tabela i bilanse wszystkich 30 drużyn
     standings_ep = safe_call(leaguestandingsv3.LeagueStandingsV3, season=SEASON)
     standings_list = []
     if standings_ep:
@@ -45,7 +45,7 @@ def main():
                 "diff": float(row["DiffPointsPG"]),
             })
 
-    # 2. Ostatnie mecze drużynowe
+    # 2. Ostatnie 150 wpisów meczowych
     games_ep = safe_call(
         leaguegamefinder.LeagueGameFinder,
         season_nullable=SEASON,
@@ -55,7 +55,7 @@ def main():
     recent_games = []
     if games_ep:
         df_g = games_ep.get_data_frames()[0]
-        df_g = df_g.sort_values("GAME_DATE", ascending=False).head(120)
+        df_g = df_g.sort_values("GAME_DATE", ascending=False).head(150)
         for _, row in df_g.iterrows():
             recent_games.append({
                 "game_id": row["GAME_ID"],
@@ -69,7 +69,7 @@ def main():
                 "fg3m": int(row["FG3M"]) if row["FG3M"] is not None else 0,
             })
 
-    # 3. Czołowi zawodnicy (średnie z sezonu)
+    # 3. WSZYSCY aktywni zawodnicy w lidze (bez limitu 120)
     players_ep = safe_call(
         leaguedashplayerstats.LeagueDashPlayerStats,
         season=SEASON,
@@ -78,7 +78,7 @@ def main():
     players_list = []
     if players_ep:
         df_p = players_ep.get_data_frames()[0]
-        df_p = df_p[df_p["GP"] >= 5].sort_values("PTS", ascending=False).head(120)
+        df_p = df_p[df_p["GP"] >= 1].sort_values(["TEAM_ABBREVIATION", "PTS"], ascending=[True, False])
         for _, row in df_p.iterrows():
             pts = float(row["PTS"])
             reb = float(row["REB"])
@@ -87,6 +87,7 @@ def main():
                 "id": int(row["PLAYER_ID"]),
                 "name": row["PLAYER_NAME"],
                 "team": row["TEAM_ABBREVIATION"],
+                "team_id": int(row["TEAM_ID"]),
                 "gp": int(row["GP"]),
                 "min": round(float(row["MIN"]), 1),
                 "pts": round(pts, 1),
