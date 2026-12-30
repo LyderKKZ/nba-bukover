@@ -2,7 +2,7 @@ import json
 import os
 import time
 from datetime import datetime
-from nba_api.stats.endpoints import leaguestandingsv3, leaguegamefinder, leaguedashplayerstats
+from nba_api.stats.endpoints import leaguestandingsv3, leaguegamefinder, leaguedashplayerstats, scoreboardv2
 from nba_api.stats.static import teams
 
 OUTPUT_PATH = "public/nba_data.json"
@@ -20,7 +20,8 @@ def safe_call(fn, *args, **kwargs):
 
 def main():
     os.makedirs("public", exist_ok=True)
-    print(f"Start pobierania pełnych danych dla sezonu {SEASON}...")
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    print(f"Start pobierania danych dla sezonu {SEASON} (data: {today_str})...")
 
     # 1. Tabela i bilanse wszystkich 30 drużyn
     standings_ep = safe_call(leaguestandingsv3.LeagueStandingsV3, season=SEASON)
@@ -45,7 +46,20 @@ def main():
                 "diff": float(row["DiffPointsPG"]),
             })
 
-    # 2. Ostatnie 150 wpisów meczowych
+    # 2. Dzisiejszy terminarz (mecze na dany dzień)
+    sb_ep = safe_call(scoreboardv2.ScoreboardV2, game_date=today_str)
+    today_games = []
+    if sb_ep:
+        df_games = sb_ep.get_data_frames()[0]
+        for _, row in df_games.iterrows():
+            today_games.append({
+                "game_id": row["GAME_ID"],
+                "home_team_id": int(row["HOME_TEAM_ID"]),
+                "visitor_team_id": int(row["VISITOR_TEAM_ID"]),
+                "status": str(row["GAME_STATUS_TEXT"]).strip(),
+            })
+
+    # 3. Ostatnie 150 wpisów meczowych
     games_ep = safe_call(
         leaguegamefinder.LeagueGameFinder,
         season_nullable=SEASON,
@@ -69,7 +83,7 @@ def main():
                 "fg3m": int(row["FG3M"]) if row["FG3M"] is not None else 0,
             })
 
-    # 3. WSZYSCY aktywni zawodnicy w lidze (bez limitu 120)
+    # 4. WSZYSCY aktywni zawodnicy w lidze
     players_ep = safe_call(
         leaguedashplayerstats.LeagueDashPlayerStats,
         season=SEASON,
@@ -100,6 +114,8 @@ def main():
     payload = {
         "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
         "season": SEASON,
+        "today_date": today_str,
+        "today_games": today_games,
         "teams_meta": teams.get_teams(),
         "standings": standings_list,
         "recent_games": recent_games,
@@ -109,7 +125,7 @@ def main():
     with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    print(f"Zapisano: {len(standings_list)} drużyn, {len(recent_games)} meczów, {len(players_list)} zawodników.")
+    print(f"Zapisano: {len(today_games)} meczów dziś, {len(standings_list)} drużyn, {len(recent_games)} wyników, {len(players_list)} zawodników.")
 
 if __name__ == "__main__":
     main()
