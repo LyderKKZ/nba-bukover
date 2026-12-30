@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Swords,
   BarChart3,
+  Flame,
 } from 'lucide-react';
 
 const FALLBACK_DATA = {
@@ -74,12 +75,15 @@ export default function App() {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [propStat, setPropStat] = useState('pts');
   const [propLine, setPropLine] = useState(20.5);
+  const [propOdds, setPropOdds] = useState('1.85');
   const [awayTeamId, setAwayTeamId] = useState(null);
   const [homeTeamId, setHomeTeamId] = useState(null);
   const [data, setData] = useState(null);
   const [isFallback, setIsFallback] = useState(false);
   const [confFilter, setConfFilter] = useState('ALL');
+  const [standingsSort, setStandingsSort] = useState('win_pct');
   const [sortBy, setSortBy] = useState('pts');
+  const [hotOnly, setHotOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [watchlist, setWatchlist] = useState(() => {
     try {
@@ -162,7 +166,32 @@ export default function App() {
     );
   };
 
-  const getMatchupTips = (away, home, projTotal) => {
+  const getL5Delta = (player, statKey = 'pts') => {
+    const logs = data?.player_logs?.[String(player.id)] || [];
+    if (logs.length < 3) return null;
+    const last5 = logs.slice(0, 5);
+    const avg5 = last5.reduce((sum, g) => sum + (g[statKey] ?? 0), 0) / last5.length;
+    const seasonAvg = player[statKey] ?? 0;
+    return Number((avg5 - seasonAvg).toFixed(1));
+  };
+
+  const getTeamById = (teamId) => (data?.standings || []).find((t) => t.team_id === Number(teamId));
+
+  const getTeamAbbr = (teamId) => {
+    const meta = (data?.teams_meta || []).find((m) => m.id === Number(teamId));
+    return meta ? meta.abbreviation : '';
+  };
+
+  const getTeamLeaders = (teamId) => {
+    if (!data?.players || !teamId) return [];
+    const abbr = getTeamAbbr(teamId);
+    return [...data.players]
+      .filter((p) => p.team_id === Number(teamId) || (abbr && p.team === abbr))
+      .sort((a, b) => b.pts - a.pts)
+      .slice(0, 3);
+  };
+
+  const getMatchupTips = (away, home, projTotal, awayTop, homeTop) => {
     if (!away || !home) return [];
     const tips = [];
 
@@ -205,6 +234,22 @@ export default function App() {
       });
     }
 
+    // Alerty o kontuzjowanych liderach OUT
+    const outAway = awayTop.filter((p) => getInjury(p.name)?.status === 'OUT');
+    const outHome = homeTop.filter((p) => getInjury(p.name)?.status === 'OUT');
+    outAway.forEach((p) => {
+      tips.push({
+        type: 'warn',
+        text: `OUT u gości: ${p.name} (${p.pts} PTS) — więcej rzutów i minut przejmą pozostali liderzy ${away.name}.`,
+      });
+    });
+    outHome.forEach((p) => {
+      tips.push({
+        type: 'warn',
+        text: `OUT u gospodarzy: ${p.name} (${p.pts} PTS) — więcej rzutów i minut przejmą pozostali liderzy ${home.name}.`,
+      });
+    });
+
     return tips;
   };
 
@@ -236,36 +281,29 @@ export default function App() {
     setWatchlist((prev) => prev.map((p) => (p.id === id ? { ...p, note } : p)));
   };
 
-  const getTeamById = (teamId) => (data?.standings || []).find((t) => t.team_id === Number(teamId));
-
-  const getTeamAbbr = (teamId) => {
-    const meta = (data?.teams_meta || []).find((m) => m.id === Number(teamId));
-    return meta ? meta.abbreviation : '';
-  };
-
-  const getTeamLeaders = (teamId) => {
-    if (!data?.players || !teamId) return [];
-    const abbr = getTeamAbbr(teamId);
-    return [...data.players]
-      .filter((p) => p.team_id === Number(teamId) || (abbr && p.team === abbr))
-      .sort((a, b) => b.pts - a.pts)
-      .slice(0, 3);
-  };
-
   const filteredPlayers = useMemo(() => {
-    const list = data?.players || [];
-    return [...list]
-      .filter((p) => `${p.name} ${p.team}`.toLowerCase().includes(search.toLowerCase()))
-      .sort((a, b) => (b[sortBy] ?? 0) - (a[sortBy] ?? 0));
-  }, [data, search, sortBy]);
+    const statKey = sortBy === 'min' ? 'pts' : sortBy;
+    const list = (data?.players || []).filter((p) =>
+      `${p.name} ${p.team}`.toLowerCase().includes(search.toLowerCase())
+    );
+    if (hotOnly) {
+      return [...list]
+        .map((p) => ({ ...p, l5Delta: getL5Delta(p, statKey) }))
+        .filter((p) => p.l5Delta !== null && p.l5Delta > 0)
+        .sort((a, b) => b.l5Delta - a.l5Delta);
+    }
+    return [...list].sort((a, b) => (b[sortBy] ?? 0) - (a[sortBy] ?? 0));
+  }, [data, search, sortBy, hotOnly]);
 
   const filteredStandings = useMemo(() => {
     if (!data?.standings) return [];
-    return data.standings
+    const base = data.standings
       .filter((t) => confFilter === 'ALL' || t.conference.toUpperCase() === confFilter)
-      .filter((t) => `${t.city} ${t.name}`.toLowerCase().includes(search.toLowerCase()))
-      .sort((a, b) => b.win_pct - a.win_pct);
-  }, [data, confFilter, search]);
+      .filter((t) => `${t.city} ${t.name}`.toLowerCase().includes(search.toLowerCase()));
+    if (standingsSort === 'opp_ppg') return [...base].sort((a, b) => b.opp_ppg - a.opp_ppg);
+    if (standingsSort === 'ppg') return [...base].sort((a, b) => b.ppg - a.ppg);
+    return [...base].sort((a, b) => b.win_pct - a.win_pct);
+  }, [data, confFilter, search, standingsSort]);
 
   const filteredGames = useMemo(() => {
     if (!data?.recent_games) return [];
@@ -306,6 +344,12 @@ export default function App() {
       l15: calc(playerLogs.slice(0, 15)),
     };
   }, [playerLogs, propStat, propLine]);
+
+  const impliedProb = useMemo(() => {
+    const num = parseFloat(String(propOdds).replace(',', '.'));
+    if (!num || num <= 1) return null;
+    return Math.round((1 / num) * 100);
+  }, [propOdds]);
 
   const maxLogVal = useMemo(() => {
     const vals = playerLogs.map((g) => g[propStat] ?? 0);
@@ -448,25 +492,34 @@ export default function App() {
                 ))}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a', borderRadius: 10, padding: '8px 12px', marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a', borderRadius: 10, padding: '8px 12px', marginBottom: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>Linia Over / Under:</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    onClick={() => setPropLine((l) => Math.max(0.5, Number((l - 0.5).toFixed(1))))}
-                    style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontWeight: 800, cursor: 'pointer' }}
-                  >-</button>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={propLine}
-                    onChange={(e) => setPropLine(parseFloat(e.target.value) || 0)}
-                    style={{ width: 58, textAlign: 'center', background: '#1e293b', border: '1px solid #22c55e', borderRadius: 6, padding: '5px', color: '#22c55e', fontWeight: 900, fontSize: 15, outline: 'none' }}
-                  />
-                  <button
-                    onClick={() => setPropLine((l) => Number((l + 0.5).toFixed(1)))}
-                    style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontWeight: 800, cursor: 'pointer' }}
-                  >+</button>
+                  <button onClick={() => setPropLine((l) => Math.max(0.5, Number((l - 0.5).toFixed(1))))} style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontWeight: 800, cursor: 'pointer' }}>-</button>
+                  <input type="number" step="0.5" value={propLine} onChange={(e) => setPropLine(parseFloat(e.target.value) || 0)} style={{ width: 58, textAlign: 'center', background: '#1e293b', border: '1px solid #22c55e', borderRadius: 6, padding: '5px', color: '#22c55e', fontWeight: 900, fontSize: 15, outline: 'none' }} />
+                  <button onClick={() => setPropLine((l) => Number((l + 0.5).toFixed(1)))} style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontWeight: 800, cursor: 'pointer' }}>+</button>
                 </div>
+              </div>
+
+              {/* KALKULATOR VALUE (KURS vs HIT RATE L10) */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a', borderRadius: 10, padding: '8px 12px', marginBottom: 12, border: '1px solid #1e293b' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>Kurs:</span>
+                  <input
+                    type="text"
+                    value={propOdds}
+                    onChange={(e) => setPropOdds(e.target.value)}
+                    placeholder="1.85"
+                    style={{ width: 54, textAlign: 'center', background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '4px', color: '#f8fafc', fontWeight: 800, fontSize: 13, outline: 'none' }}
+                  />
+                </div>
+                {impliedProb !== null && hitRateStats.l10.total > 0 ? (
+                  <div style={{ fontSize: 11, fontWeight: 800, color: hitRateStats.l10.pct >= impliedProb ? '#4ade80' : '#f87171' }}>
+                    {hitRateStats.l10.pct >= impliedProb ? '+VALUE' : 'BRAK VALUE'} ({hitRateStats.l10.pct}% vs {impliedProb}%)
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 10, color: '#64748b' }}>Wpisz kurs (np. 1.85)</div>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
@@ -487,7 +540,7 @@ export default function App() {
 
               {playerLogs.length === 0 ? (
                 <div style={{ background: '#0f172a', borderRadius: 10, padding: 18, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>
-                  Brak zapisanych game logów dla tego zawodnika w pliku <code>nba_data.json</code>. Uruchom zaktualizowany <code>scripts/fetch_nba.py</code>.
+                  Brak zapisanych game logów dla tego zawodnika w pliku <code>nba_data.json</code>.
                 </div>
               ) : (
                 <div style={{ background: '#0f172a', borderRadius: 10, padding: '14px 10px 8px', position: 'relative' }}>
@@ -495,20 +548,8 @@ export default function App() {
                     <BarChart3 size={14} color="#22c55e" /> Ostatnie {playerLogs.length} meczów (od lewej: najstarszy → najnowszy)
                   </div>
                   <div style={{ position: 'relative', height: 150, display: 'flex', alignItems: 'flex-end', gap: 4, paddingBottom: 22 }}>
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        bottom: `${22 + Math.min(100, (propLine / maxLogVal) * 100) * 1.1}px`,
-                        borderTop: '2px dashed #facc15',
-                        zIndex: 2,
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      <span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9, fontWeight: 800, background: '#facc15', color: '#0f172a', padding: '1px 4px', borderRadius: 3 }}>
-                        {propLine}
-                      </span>
+                    <div style={{ position: 'absolute', left: 0, right: 0, bottom: `${22 + Math.min(100, (propLine / maxLogVal) * 100) * 1.1}px`, borderTop: '2px dashed #facc15', zIndex: 2, pointerEvents: 'none' }}>
+                      <span style={{ position: 'absolute', right: 0, top: -15, fontSize: 9, fontWeight: 800, background: '#facc15', color: '#0f172a', padding: '1px 4px', borderRadius: 3 }}>{propLine}</span>
                     </div>
 
                     {[...playerLogs].reverse().map((g, i) => {
@@ -554,23 +595,7 @@ export default function App() {
         ) : selectedTeam ? (
           /* TEAM DETAIL VIEW */
           <div>
-            <button
-              onClick={() => setSelectedTeam(null)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                background: '#1e293b',
-                border: '1px solid #334155',
-                color: '#f8fafc',
-                borderRadius: 8,
-                padding: '8px 12px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                marginBottom: 12,
-              }}
-            >
+            <button onClick={() => setSelectedTeam(null)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#1e293b', border: '1px solid #334155', color: '#f8fafc', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>
               <ChevronLeft size={16} /> Wróć do tabeli
             </button>
 
@@ -609,22 +634,7 @@ export default function App() {
                         </div>
                         <div style={{ fontSize: 11, color: '#94a3b8' }}>{p.gp} meczów • {p.min} min</div>
                       </div>
-                      <button
-                        onClick={(e) => toggleWatch(p, e)}
-                        style={{
-                          background: isSaved ? 'rgba(250, 204, 21, 0.18)' : '#0f172a',
-                          border: `1px solid ${isSaved ? '#facc15' : '#334155'}`,
-                          color: isSaved ? '#facc15' : '#94a3b8',
-                          borderRadius: 6,
-                          padding: '4px 8px',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          fontSize: 10,
-                          fontWeight: 700,
-                        }}
-                      >
+                      <button onClick={(e) => toggleWatch(p, e)} style={{ background: isSaved ? 'rgba(250, 204, 21, 0.18)' : '#0f172a', border: `1px solid ${isSaved ? '#facc15' : '#334155'}`, color: isSaved ? '#facc15' : '#94a3b8', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700 }}>
                         <Star size={12} fill={isSaved ? '#facc15' : 'none'} />
                         {isSaved ? 'OK' : 'Obserwuj'}
                       </button>
@@ -692,15 +702,7 @@ export default function App() {
                           <button
                             key={g.game_id}
                             onClick={() => { setAwayTeamId(g.visitor_team_id); setHomeTeamId(g.home_team_id); }}
-                            style={{
-                              background: isActive ? 'rgba(34, 197, 94, 0.16)' : '#1e293b',
-                              border: `1px solid ${isActive ? '#22c55e' : '#334155'}`,
-                              borderRadius: 10,
-                              padding: '10px 8px',
-                              color: '#f8fafc',
-                              cursor: 'pointer',
-                              textAlign: 'center',
-                            }}
+                            style={{ background: isActive ? 'rgba(34, 197, 94, 0.16)' : '#1e293b', border: `1px solid ${isActive ? '#22c55e' : '#334155'}`, borderRadius: 10, padding: '10px 8px', color: '#f8fafc', cursor: 'pointer', textAlign: 'center' }}
                           >
                             <div style={{ fontWeight: 800, fontSize: 14 }}>{vAbbr} <span style={{ color: '#64748b' }}>@</span> {hAbbr}</div>
                             <div style={{ fontSize: 10, color: isActive ? '#4ade80' : '#94a3b8', marginTop: 3 }}>{g.status}</div>
@@ -740,10 +742,9 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* AUTOMATYCZNE TIPY MECZOWE */}
-                      {getMatchupTips(awayTeam, homeTeam, projectedTotal).length > 0 && (
+                      {getMatchupTips(awayTeam, homeTeam, projectedTotal, awayLeaders, homeLeaders).length > 0 && (
                         <div style={{ marginBottom: 12 }}>
-                          {getMatchupTips(awayTeam, homeTeam, projectedTotal).map((tip, i) => (
+                          {getMatchupTips(awayTeam, homeTeam, projectedTotal, awayLeaders, homeLeaders).map((tip, i) => (
                             <div
                               key={i}
                               style={{
@@ -853,7 +854,7 @@ export default function App() {
             {/* TAB: PLAYERS */}
             {tab === 'players' && (
               <div>
-                <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8, overflowX: 'auto' }}>
                   {[
                     { key: 'pts', label: 'PTS' },
                     { key: 'reb', label: 'REB' },
@@ -862,21 +863,53 @@ export default function App() {
                     { key: 'pra', label: 'PRA' },
                     { key: 'min', label: 'MIN' },
                   ].map((s) => (
-                    <button key={s.key} onClick={() => setSortBy(s.key)} style={{ flex: 1, minWidth: 52, padding: '8px 6px', borderRadius: 8, border: '1px solid #334155', background: sortBy === s.key ? '#22c55e' : '#1e293b', color: sortBy === s.key ? '#052e16' : '#cbd5e1', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}>
+                    <button key={s.key} onClick={() => setSortBy(s.key)} style={{ flex: 1, minWidth: 48, padding: '8px 6px', borderRadius: 8, border: '1px solid #334155', background: sortBy === s.key ? '#22c55e' : '#1e293b', color: sortBy === s.key ? '#052e16' : '#cbd5e1', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}>
                       {s.label}
                     </button>
                   ))}
                 </div>
 
+                {/* FILTR HOT L5 */}
+                <button
+                  onClick={() => setHotOnly((h) => !h)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    padding: '8px 10px',
+                    borderRadius: 10,
+                    marginBottom: 12,
+                    border: `1px solid ${hotOnly ? '#f59e0b' : '#334155'}`,
+                    background: hotOnly ? 'rgba(245, 158, 11, 0.18)' : '#1e293b',
+                    color: hotOnly ? '#fbbf24' : '#cbd5e1',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Flame size={15} color={hotOnly ? '#fbbf24' : '#94a3b8'} />
+                  {hotOnly ? `Pokazujesz: GORĄCA SERIA L5 (${sortBy === 'min' ? 'PTS' : sortBy.toUpperCase()})` : 'Pokaż tylko graczy w formie (Hot L5 > średnia)'}
+                </button>
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {filteredPlayers.map((p) => {
                     const isSaved = watchlist.some((w) => w.id === p.id);
+                    const deltaKey = sortBy === 'min' ? 'pts' : sortBy;
+                    const delta = getL5Delta(p, deltaKey);
                     return (
-                      <div key={p.id} onClick={() => openPlayer(p, sortBy === 'min' ? 'pts' : sortBy)} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12, cursor: 'pointer' }}>
+                      <div key={p.id} onClick={() => openPlayer(p, deltaKey)} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12, cursor: 'pointer' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <div>
                             <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                              {p.name} {renderInjuryBadge(p.name)} <ChevronRight size={15} color="#64748b" />
+                              {p.name} {renderInjuryBadge(p.name)}
+                              {delta !== null && (
+                                <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: delta > 0 ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)', color: delta > 0 ? '#4ade80' : '#f87171' }}>
+                                  L5 {delta > 0 ? `+${delta}` : delta}
+                                </span>
+                              )}
+                              <ChevronRight size={15} color="#64748b" />
                             </div>
                             <div style={{ fontSize: 11, color: '#94a3b8' }}>{p.team} • {p.gp} meczów • {p.min} min/mecz</div>
                           </div>
@@ -902,10 +935,37 @@ export default function App() {
             {/* TAB: STANDINGS */}
             {tab === 'standings' && (
               <div>
-                <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                   {['ALL', 'EAST', 'WEST'].map((c) => (
                     <button key={c} onClick={() => setConfFilter(c)} style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: '1px solid #334155', background: confFilter === c ? '#22c55e' : '#1e293b', color: confFilter === c ? '#052e16' : '#cbd5e1', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                       {c === 'ALL' ? 'Cała liga' : c === 'EAST' ? 'Wschód' : 'Zachód'}
+                    </button>
+                  ))}
+                </div>
+
+                {/* SORTOWANIE TABELI: BILANS / SŁABA OBRONA / ATAK */}
+                <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+                  {[
+                    { key: 'win_pct', label: 'Bilans' },
+                    { key: 'opp_ppg', label: 'Najgorsza obrona' },
+                    { key: 'ppg', label: 'Najlepszy atak' },
+                  ].map((s) => (
+                    <button
+                      key={s.key}
+                      onClick={() => setStandingsSort(s.key)}
+                      style={{
+                        flex: 1,
+                        padding: '6px 4px',
+                        borderRadius: 8,
+                        border: `1px solid ${standingsSort === s.key ? '#f59e0b' : '#334155'}`,
+                        background: standingsSort === s.key ? 'rgba(245, 158, 11, 0.16)' : '#0f172a',
+                        color: standingsSort === s.key ? '#fbbf24' : '#94a3b8',
+                        fontSize: 10,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {s.label}
                     </button>
                   ))}
                 </div>
@@ -932,8 +992,8 @@ export default function App() {
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, background: '#0f172a', padding: 8, borderRadius: 8, textAlign: 'center' }}>
                         <div><div style={{ fontSize: 10, color: '#64748b' }}>DOM / WYJ</div><div style={{ fontSize: 12, fontWeight: 600 }}>{t.home} / {t.road}</div></div>
-                        <div><div style={{ fontSize: 10, color: '#64748b' }}>PPG (Atak)</div><div style={{ fontSize: 12, fontWeight: 700, color: '#38bdf8' }}>{t.ppg.toFixed(1)}</div></div>
-                        <div><div style={{ fontSize: 10, color: '#64748b' }}>OPP (Obrona)</div><div style={{ fontSize: 12, fontWeight: 700, color: '#f59e0b' }}>{t.opp_ppg.toFixed(1)}</div></div>
+                        <div><div style={{ fontSize: 10, color: '#64748b' }}>PPG (Atak)</div><div style={{ fontSize: 12, fontWeight: standingsSort === 'ppg' ? 900 : 700, color: '#38bdf8' }}>{t.ppg.toFixed(1)}</div></div>
+                        <div><div style={{ fontSize: 10, color: '#64748b' }}>OPP (Obrona)</div><div style={{ fontSize: 12, fontWeight: standingsSort === 'opp_ppg' ? 900 : 700, color: '#f59e0b' }}>{t.opp_ppg.toFixed(1)}</div></div>
                         <div><div style={{ fontSize: 10, color: '#64748b' }}>DIFF</div><div style={{ fontSize: 12, fontWeight: 800, color: t.diff >= 0 ? '#4ade80' : '#f87171' }}>{t.diff > 0 ? `+${t.diff.toFixed(1)}` : t.diff.toFixed(1)}</div></div>
                       </div>
                     </div>
