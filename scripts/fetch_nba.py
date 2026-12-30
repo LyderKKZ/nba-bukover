@@ -2,7 +2,7 @@ import json
 import os
 import time
 from datetime import datetime
-from nba_api.stats.endpoints import leaguestandingsv3, leaguegamefinder
+from nba_api.stats.endpoints import leaguestandingsv3, leaguegamefinder, leaguedashplayerstats
 from nba_api.stats.static import teams
 
 OUTPUT_PATH = "public/nba_data.json"
@@ -20,8 +20,9 @@ def safe_call(fn, *args, **kwargs):
 
 def main():
     os.makedirs("public", exist_ok=True)
-    print(f"Start pobierania danych dla sezonu {SEASON}...")
+    print(f"Start pobierania pełnych danych dla sezonu {SEASON}...")
 
+    # 1. Tabela i bilanse drużyn
     standings_ep = safe_call(leaguestandingsv3.LeagueStandingsV3, season=SEASON)
     standings_list = []
     if standings_ep:
@@ -44,6 +45,7 @@ def main():
                 "diff": float(row["DiffPointsPG"]),
             })
 
+    # 2. Ostatnie mecze drużynowe
     games_ep = safe_call(
         leaguegamefinder.LeagueGameFinder,
         season_nullable=SEASON,
@@ -53,7 +55,7 @@ def main():
     recent_games = []
     if games_ep:
         df_g = games_ep.get_data_frames()[0]
-        df_g = df_g.sort_values("GAME_DATE", ascending=False).head(80)
+        df_g = df_g.sort_values("GAME_DATE", ascending=False).head(120)
         for _, row in df_g.iterrows():
             recent_games.append({
                 "game_id": row["GAME_ID"],
@@ -67,18 +69,46 @@ def main():
                 "fg3m": int(row["FG3M"]) if row["FG3M"] is not None else 0,
             })
 
+    # 3. Czołowi zawodnicy (średnie z sezonu)
+    players_ep = safe_call(
+        leaguedashplayerstats.LeagueDashPlayerStats,
+        season=SEASON,
+        per_mode_detailed="PerGame"
+    )
+    players_list = []
+    if players_ep:
+        df_p = players_ep.get_data_frames()[0]
+        df_p = df_p[df_p["GP"] >= 5].sort_values("PTS", ascending=False).head(120)
+        for _, row in df_p.iterrows():
+            pts = float(row["PTS"])
+            reb = float(row["REB"])
+            ast = float(row["AST"])
+            players_list.append({
+                "id": int(row["PLAYER_ID"]),
+                "name": row["PLAYER_NAME"],
+                "team": row["TEAM_ABBREVIATION"],
+                "gp": int(row["GP"]),
+                "min": round(float(row["MIN"]), 1),
+                "pts": round(pts, 1),
+                "reb": round(reb, 1),
+                "ast": round(ast, 1),
+                "fg3m": round(float(row["FG3M"]), 1),
+                "pra": round(pts + reb + ast, 1),
+            })
+
     payload = {
         "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
         "season": SEASON,
         "teams_meta": teams.get_teams(),
         "standings": standings_list,
         "recent_games": recent_games,
+        "players": players_list,
     }
 
     with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    print(f"Zapisano dane do {OUTPUT_PATH} ({len(standings_list)} drużyn, {len(recent_games)} wpisów meczowych).")
+    print(f"Zapisano: {len(standings_list)} drużyn, {len(recent_games)} meczów, {len(players_list)} zawodników.")
 
 if __name__ == "__main__":
     main()
