@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Search, RefreshCw, TrendingUp, Users, Star, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, Search, RefreshCw, TrendingUp, Users, Star, Trash2, ChevronLeft, ChevronRight, Swords } from 'lucide-react';
 
 const FALLBACK_DATA = {
   updated_at: "Dane podglądowe (uruchom scripts/fetch_nba.py lub GitHub Action)",
   season: "2026-27",
+  today_date: "2026-12-31",
+  today_games: [
+    { game_id: "t1", visitor_team_id: 1610612761, home_team_id: 1610612738, status: "01:30 CET" },
+    { game_id: "t2", visitor_team_id: 1610612743, home_team_id: 1610612760, status: "02:00 CET" },
+  ],
   standings: [
     { team_id: 1610612738, city: "Boston", name: "Celtics", conference: "East", wins: 24, losses: 7, win_pct: 0.774, home: "13-2", road: "11-5", l10: "8-2", streak: "W4", ppg: 119.4, opp_ppg: 108.2, diff: 11.2 },
     { team_id: 1610612739, city: "Cleveland", name: "Cavaliers", conference: "East", wins: 26, losses: 5, win_pct: 0.839, home: "15-1", road: "11-4", l10: "9-1", streak: "W6", ppg: 121.1, opp_ppg: 109.8, diff: 11.3 },
@@ -35,8 +40,10 @@ const FALLBACK_DATA = {
 };
 
 export default function App() {
-  const [tab, setTab] = useState('standings');
+  const [tab, setTab] = useState('games');
   const [selectedTeam, setSelectedTeam] = useState(null);
+  const [awayTeamId, setAwayTeamId] = useState(null);
+  const [homeTeamId, setHomeTeamId] = useState(null);
   const [data, setData] = useState(null);
   const [isFallback, setIsFallback] = useState(false);
   const [confFilter, setConfFilter] = useState('ALL');
@@ -63,18 +70,31 @@ export default function App() {
       })
       .then((json) => {
         if (json.standings && json.standings.length > 0) {
-          setData({
+          const loaded = {
             ...json,
-            players: json.players && json.players.length > 0 ? json.players : FALLBACK_DATA.players
-          });
+            players: json.players && json.players.length > 0 ? json.players : FALLBACK_DATA.players,
+            today_games: json.today_games || []
+          };
+          setData(loaded);
+          if (loaded.today_games.length > 0) {
+            setAwayTeamId(loaded.today_games[0].visitor_team_id);
+            setHomeTeamId(loaded.today_games[0].home_team_id);
+          } else if (loaded.standings.length >= 2) {
+            setAwayTeamId(loaded.standings[0].team_id);
+            setHomeTeamId(loaded.standings[1].team_id);
+          }
           setIsFallback(false);
         } else {
           setData(FALLBACK_DATA);
+          setAwayTeamId(FALLBACK_DATA.today_games[0].visitor_team_id);
+          setHomeTeamId(FALLBACK_DATA.today_games[0].home_team_id);
           setIsFallback(true);
         }
       })
       .catch(() => {
         setData(FALLBACK_DATA);
+        setAwayTeamId(FALLBACK_DATA.today_games[0].visitor_team_id);
+        setHomeTeamId(FALLBACK_DATA.today_games[0].home_team_id);
         setIsFallback(true);
       });
   }, []);
@@ -91,9 +111,20 @@ export default function App() {
     setWatchlist((prev) => prev.map((p) => (p.id === id ? { ...p, note } : p)));
   };
 
+  const getTeamById = (teamId) => (data?.standings || []).find((t) => t.team_id === Number(teamId));
+
   const getTeamAbbr = (teamId) => {
-    const meta = (data?.teams_meta || []).find((m) => m.id === teamId);
+    const meta = (data?.teams_meta || []).find((m) => m.id === Number(teamId));
     return meta ? meta.abbreviation : '';
+  };
+
+  const getTeamLeaders = (teamId) => {
+    if (!data?.players || !teamId) return [];
+    const abbr = getTeamAbbr(teamId);
+    return [...data.players]
+      .filter((p) => p.team_id === Number(teamId) || (abbr && p.team === abbr))
+      .sort((a, b) => b.pts - a.pts)
+      .slice(0, 3);
   };
 
   const filteredPlayers = useMemo(() => {
@@ -132,6 +163,14 @@ export default function App() {
     if (!abbr) return [];
     return data.recent_games.filter((g) => g.team_abbr === abbr).slice(0, 8);
   }, [selectedTeam, data]);
+
+  const awayTeam = getTeamById(awayTeamId);
+  const homeTeam = getTeamById(homeTeamId);
+  const projectedAwayPts = awayTeam && homeTeam ? (awayTeam.ppg + homeTeam.opp_ppg) / 2 : 0;
+  const projectedHomePts = awayTeam && homeTeam ? (homeTeam.ppg + awayTeam.opp_ppg) / 2 : 0;
+  const projectedTotal = projectedAwayPts + projectedHomePts;
+  const awayLeaders = getTeamLeaders(awayTeamId);
+  const homeLeaders = getTeamLeaders(homeTeamId);
 
   if (!data) {
     return (
@@ -292,7 +331,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            {tab !== 'watchlist' && (
+            {tab !== 'watchlist' && tab !== 'games' && (
               <div style={{ position: 'relative', marginBottom: 12 }}>
                 <Search size={16} color="#64748b" style={{ position: 'absolute', left: 12, top: 12 }} />
                 <input
@@ -302,12 +341,186 @@ export default function App() {
                   placeholder={
                     tab === 'players'
                       ? 'Szukaj zawodnika lub klubu (np. Jokic, TOR)...'
-                      : tab === 'standings'
-                      ? 'Szukaj drużyny (kliknij, aby zobaczyć skład)...'
-                      : 'Szukaj meczu lub skrótu (np. BOS, TOR)...'
+                      : 'Szukaj drużyny (kliknij, aby zobaczyć skład)...'
                   }
                   style={{ width: '100%', boxSizing: 'border-box', background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px 10px 36px', color: '#f8fafc', fontSize: 14, outline: 'none' }}
                 />
+              </div>
+            )}
+
+            {/* TAB: GAMES + H2H MATCHUP */}
+            {tab === 'games' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* TODAY'S GAMES */}
+                {data.today_games && data.today_games.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                      Dzisiejsze mecze ({data.today_date || 'Dziś'}) — kliknij, aby porównać
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
+                      {data.today_games.map((g) => {
+                        const vAbbr = getTeamAbbr(g.visitor_team_id) || 'AWY';
+                        const hAbbr = getTeamAbbr(g.home_team_id) || 'HOM';
+                        const isActive = Number(awayTeamId) === g.visitor_team_id && Number(homeTeamId) === g.home_team_id;
+                        return (
+                          <button
+                            key={g.game_id}
+                            onClick={() => { setAwayTeamId(g.visitor_team_id); setHomeTeamId(g.home_team_id); }}
+                            style={{
+                              background: isActive ? 'rgba(34, 197, 94, 0.16)' : '#1e293b',
+                              border: `1px solid ${isActive ? '#22c55e' : '#334155'}`,
+                              borderRadius: 10, padding: '10px 8px', color: '#f8fafc', cursor: 'pointer', textAlign: 'center'
+                            }}
+                          >
+                            <div style={{ fontWeight: 800, fontSize: 14 }}>{vAbbr} <span style={{ color: '#64748b' }}>@</span> {hAbbr}</div>
+                            <div style={{ fontSize: 10, color: isActive ? '#4ade80' : '#94a3b8', marginTop: 3 }}>{g.status}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* H2H MATCHUP CALCULATOR */}
+                <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 14, padding: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 800, marginBottom: 12 }}>
+                    <Swords size={16} color="#22c55e" /> Porównanie drużyn (H2H Matchup)
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+                    <div>
+                      <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4 }}>GOŚĆ (Away)</div>
+                      <select
+                        value={awayTeamId || ''}
+                        onChange={(e) => setAwayTeamId(Number(e.target.value))}
+                        style={{ width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, padding: '8px', color: '#f8fafc', fontSize: 12, fontWeight: 700 }}
+                      >
+                        {data.standings.map((t) => (
+                          <option key={t.team_id} value={t.team_id}>{t.city} {t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 4 }}>GOSPODARZ (Home)</div>
+                      <select
+                        value={homeTeamId || ''}
+                        onChange={(e) => setHomeTeamId(Number(e.target.value))}
+                        style={{ width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, padding: '8px', color: '#f8fafc', fontSize: 12, fontWeight: 700 }}
+                      >
+                        {data.standings.map((t) => (
+                          <option key={t.team_id} value={t.team_id}>{t.city} {t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {awayTeam && homeTeam && (
+                    <>
+                      {/* PROJECTED TOTAL BANNER */}
+                      <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.14), rgba(56,189,248,0.14))', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px', textAlign: 'center', marginBottom: 12 }}>
+                        <div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>
+                          Szacowana suma punktów (Projected Total)
+                        </div>
+                        <div style={{ fontSize: 26, fontWeight: 900, color: '#22c55e', lineHeight: 1.2, marginTop: 2 }}>
+                          {projectedTotal.toFixed(1)} PKT
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+                          {getTeamAbbr(awayTeam.team_id) || awayTeam.name}: <strong>{projectedAwayPts.toFixed(1)}</strong> • {getTeamAbbr(homeTeam.team_id) || homeTeam.name}: <strong>{projectedHomePts.toFixed(1)}</strong>
+                        </div>
+                      </div>
+
+                      {/* STATS COMPARISON TABLE */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
+                        {[
+                          { label: 'Bilans', a: `${awayTeam.wins}-${awayTeam.losses}`, h: `${homeTeam.wins}-${homeTeam.losses}` },
+                          { label: 'Wyjazd / Dom', a: awayTeam.road, h: homeTeam.home },
+                          { label: 'Ostatnie 10 (L10)', a: awayTeam.l10, h: homeTeam.l10 },
+                          { label: 'Seria', a: awayTeam.streak, h: homeTeam.streak },
+                          { label: 'PPG (Atak)', a: awayTeam.ppg.toFixed(1), h: homeTeam.ppg.toFixed(1), highlight: true, numA: awayTeam.ppg, numH: homeTeam.ppg },
+                          { label: 'OPP PPG (Obrona)', a: awayTeam.opp_ppg.toFixed(1), h: homeTeam.opp_ppg.toFixed(1), highlightLow: true, numA: awayTeam.opp_ppg, numH: homeTeam.opp_ppg },
+                          { label: 'DIFF (Bilans pkt)', a: awayTeam.diff > 0 ? `+${awayTeam.diff.toFixed(1)}` : awayTeam.diff.toFixed(1), h: homeTeam.diff > 0 ? `+${homeTeam.diff.toFixed(1)}` : homeTeam.diff.toFixed(1), highlight: true, numA: awayTeam.diff, numH: homeTeam.diff },
+                        ].map((row) => (
+                          <div key={row.label} style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', alignItems: 'center', background: '#0f172a', padding: '7px 10px', borderRadius: 8, textAlign: 'center', fontSize: 12 }}>
+                            <div style={{ fontWeight: 800, color: row.highlight ? (row.numA > row.numH ? '#4ade80' : '#f8fafc') : row.highlightLow ? (row.numA < row.numH ? '#4ade80' : '#f8fafc') : '#f8fafc' }}>{row.a}</div>
+                            <div style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>{row.label}</div>
+                            <div style={{ fontWeight: 800, color: row.highlight ? (row.numH > row.numA ? '#4ade80' : '#f8fafc') : row.highlightLow ? (row.numH < row.numA ? '#4ade80' : '#f8fafc') : '#f8fafc' }}>{row.h}</div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* LEADERS SIDE BY SIDE */}
+                      <div style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1', marginBottom: 8 }}>
+                        Liderzy obu składów (TOP 3 PTS)
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        {[
+                          { title: getTeamAbbr(awayTeam.team_id) || awayTeam.name, list: awayLeaders },
+                          { title: getTeamAbbr(homeTeam.team_id) || homeTeam.name, list: homeLeaders },
+                        ].map((col) => (
+                          <div key={col.title} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {col.list.length === 0 ? (
+                              <div style={{ background: '#0f172a', borderRadius: 8, padding: 8, fontSize: 10, color: '#64748b', textAlign: 'center' }}>Brak graczy</div>
+                            ) : (
+                              col.list.map((p) => {
+                                const isSaved = watchlist.some((w) => w.id === p.id);
+                                return (
+                                  <div key={p.id} style={{ background: '#0f172a', borderRadius: 8, padding: 8, border: '1px solid #1e293b' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <div style={{ fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 110 }}>{p.name}</div>
+                                      <button onClick={() => toggleWatch(p)} style={{ background: 'none', border: 'none', color: isSaved ? '#facc15' : '#475569', cursor: 'pointer', padding: 0 }}>
+                                        <Star size={12} fill={isSaved ? '#facc15' : 'none'} />
+                                      </button>
+                                    </div>
+                                    <div style={{ fontSize: 10, color: '#22c55e', fontWeight: 700, marginTop: 2 }}>{p.pts} PTS • PRA {p.pra}</div>
+                                    <div style={{ fontSize: 9, color: '#94a3b8' }}>{p.reb} REB • {p.ast} AST • {p.fg3m} 3PM</div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* RECENT RESULTS */}
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                    Ostatnie wyniki ligi
+                  </div>
+                  <div style={{ position: 'relative', marginBottom: 8 }}>
+                    <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10 }} />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Filtruj po skrócie drużyny (np. BOS, TOR)..."
+                      style={{ width: '100%', boxSizing: 'border-box', background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: '8px 10px 8px 32px', color: '#f8fafc', fontSize: 12, outline: 'none' }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {filteredGames.map((g, i) => (
+                      <div key={`${g.game_id}-${g.team_abbr}-${i}`} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 14 }}>{g.matchup}</div>
+                            <div style={{ fontSize: 11, color: '#94a3b8' }}>{g.date}</div>
+                          </div>
+                          <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: g.wl === 'W' ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)', color: g.wl === 'W' ? '#4ade80' : '#f87171' }}>
+                            {g.wl} • {g.pts} PKT
+                          </span>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, background: '#0f172a', padding: 8, borderRadius: 8, textAlign: 'center' }}>
+                          <div><div style={{ fontSize: 10, color: '#64748b' }}>PTS</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.pts}</div></div>
+                          <div><div style={{ fontSize: 10, color: '#64748b' }}>REB</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.reb}</div></div>
+                          <div><div style={{ fontSize: 10, color: '#64748b' }}>AST</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.ast}</div></div>
+                          <div><div style={{ fontSize: 10, color: '#64748b' }}>3PM</div><div style={{ fontSize: 13, fontWeight: 700, color: '#22c55e' }}>{g.fg3m}</div></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -426,31 +639,6 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB: GAMES */}
-            {tab === 'games' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {filteredGames.map((g, i) => (
-                  <div key={`${g.game_id}-${g.team_abbr}-${i}`} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>{g.matchup}</div>
-                        <div style={{ fontSize: 11, color: '#94a3b8' }}>{g.date}</div>
-                      </div>
-                      <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: g.wl === 'W' ? 'rgba(34,197,94,0.18)' : 'rgba(239,68,68,0.18)', color: g.wl === 'W' ? '#4ade80' : '#f87171' }}>
-                        {g.wl} • {g.pts} PKT
-                      </span>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, background: '#0f172a', padding: 8, borderRadius: 8, textAlign: 'center' }}>
-                      <div><div style={{ fontSize: 10, color: '#64748b' }}>PTS</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.pts}</div></div>
-                      <div><div style={{ fontSize: 10, color: '#64748b' }}>REB</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.reb}</div></div>
-                      <div><div style={{ fontSize: 10, color: '#64748b' }}>AST</div><div style={{ fontSize: 13, fontWeight: 700 }}>{g.ast}</div></div>
-                      <div><div style={{ fontSize: 10, color: '#64748b' }}>3PM</div><div style={{ fontSize: 13, fontWeight: 700, color: '#22c55e' }}>{g.fg3m}</div></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
             {/* TAB: WATCHLIST */}
             {tab === 'watchlist' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -493,14 +681,14 @@ export default function App() {
 
       {/* BOTTOM NAVIGATION */}
       <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#0f172a', borderTop: '1px solid #1e293b', display: 'flex', justifyContent: 'space-around', padding: '10px 0 12px', zIndex: 30 }}>
+        <button onClick={() => { setSelectedTeam(null); setTab('games'); }} style={{ background: 'none', border: 'none', color: tab === 'games' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+          <Calendar size={19} /><span>Mecze</span>
+        </button>
         <button onClick={() => { setSelectedTeam(null); setTab('standings'); }} style={{ background: 'none', border: 'none', color: tab === 'standings' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
           <TrendingUp size={19} /><span>Tabela</span>
         </button>
         <button onClick={() => { setSelectedTeam(null); setTab('players'); }} style={{ background: 'none', border: 'none', color: tab === 'players' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
           <Users size={19} /><span>Zawodnicy</span>
-        </button>
-        <button onClick={() => { setSelectedTeam(null); setTab('games'); }} style={{ background: 'none', border: 'none', color: tab === 'games' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
-          <Calendar size={19} /><span>Mecze</span>
         </button>
         <button onClick={() => { setSelectedTeam(null); setTab('watchlist'); }} style={{ background: 'none', border: 'none', color: tab === 'watchlist' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
           <Star size={19} /><span>Moje ({watchlist.length})</span>
