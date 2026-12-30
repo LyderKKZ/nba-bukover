@@ -2,7 +2,13 @@ import json
 import os
 import time
 from datetime import datetime
-from nba_api.stats.endpoints import leaguestandingsv3, leaguegamefinder, leaguedashplayerstats, scoreboardv2
+from nba_api.stats.endpoints import (
+    leaguestandingsv3,
+    leaguegamefinder,
+    leaguedashplayerstats,
+    scoreboardv2,
+    leaguegamelog,
+)
 from nba_api.stats.static import teams
 
 OUTPUT_PATH = "public/nba_data.json"
@@ -59,7 +65,7 @@ def main():
                 "status": str(row["GAME_STATUS_TEXT"]).strip(),
             })
 
-    # 3. Ostatnie 150 wpisów meczowych
+    # 3. Ostatnie 150 wpisów meczowych drużyn
     games_ep = safe_call(
         leaguegamefinder.LeagueGameFinder,
         season_nullable=SEASON,
@@ -111,6 +117,40 @@ def main():
                 "pra": round(pts + reb + ast, 1),
             })
 
+    # 5. GAME LOGI (ostatnie 15 meczów każdego zawodnika — 1 zapytanie dla całej ligi)
+    logs_ep = safe_call(
+        leaguegamelog.LeagueGameLog,
+        season=SEASON,
+        player_or_team_abbreviation="P",
+        season_type_all_star="Regular Season"
+    )
+    player_logs = {}
+    if logs_ep:
+        df_l = logs_ep.get_data_frames()[0]
+        df_l = df_l.sort_values("GAME_DATE", ascending=False)
+        for _, row in df_l.iterrows():
+            pid = str(int(row["PLAYER_ID"]))
+            if pid not in player_logs:
+                player_logs[pid] = []
+            if len(player_logs[pid]) < 15:
+                pts = int(row["PTS"]) if row["PTS"] is not None else 0
+                reb = int(row["REB"]) if row["REB"] is not None else 0
+                ast = int(row["AST"]) if row["AST"] is not None else 0
+                fg3m = int(row["FG3M"]) if row["FG3M"] is not None else 0
+                matchup = str(row["MATCHUP"])
+                opp = matchup.split(" ")[-1] if " " in matchup else matchup
+                player_logs[pid].append({
+                    "date": str(row["GAME_DATE"])[5:],
+                    "opp": opp,
+                    "wl": str(row["WL"]),
+                    "pts": pts,
+                    "reb": reb,
+                    "ast": ast,
+                    "fg3m": fg3m,
+                    "pra": pts + reb + ast,
+                    "min": int(row["MIN"]) if row["MIN"] is not None else 0,
+                })
+
     payload = {
         "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
         "season": SEASON,
@@ -120,12 +160,13 @@ def main():
         "standings": standings_list,
         "recent_games": recent_games,
         "players": players_list,
+        "player_logs": player_logs,
     }
 
     with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    print(f"Zapisano: {len(today_games)} meczów dziś, {len(standings_list)} drużyn, {len(recent_games)} wyników, {len(players_list)} zawodników.")
+    print(f"Zapisano: {len(today_games)} meczów dziś, {len(standings_list)} drużyn, {len(players_list)} graczy, logi dla {len(player_logs)} graczy.")
 
 if __name__ == "__main__":
     main()
