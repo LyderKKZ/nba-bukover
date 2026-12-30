@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Search, RefreshCw, TrendingUp } from 'lucide-react';
+import { Calendar, Search, RefreshCw, TrendingUp, Users, Star, Trash2 } from 'lucide-react';
 
 const FALLBACK_DATA = {
   updated_at: "Dane podglądowe (uruchom scripts/fetch_nba.py lub GitHub Action)",
@@ -16,15 +16,37 @@ const FALLBACK_DATA = {
     { game_id: "002", date: "2026-12-29", team_abbr: "TOR", matchup: "TOR @ BOS", wl: "L", pts: 106, reb: 41, ast: 23, fg3m: 10 },
     { game_id: "003", date: "2026-12-29", team_abbr: "DEN", matchup: "DEN @ OKC", wl: "L", pts: 111, reb: 43, ast: 26, fg3m: 11 },
     { game_id: "004", date: "2026-12-29", team_abbr: "OKC", matchup: "OKC vs. DEN", wl: "W", pts: 119, reb: 45, ast: 27, fg3m: 15 },
+  ],
+  players: [
+    { id: 1, name: "Nikola Jokic", team: "DEN", gp: 29, min: 36.4, pts: 30.2, reb: 13.1, ast: 9.8, fg3m: 2.1, pra: 53.1 },
+    { id: 2, name: "Shai Gilgeous-Alexander", team: "OKC", gp: 30, min: 34.1, pts: 31.4, reb: 5.5, ast: 6.2, fg3m: 2.0, pra: 43.1 },
+    { id: 3, name: "Jayson Tatum", team: "BOS", gp: 28, min: 36.2, pts: 28.5, reb: 8.9, ast: 5.6, fg3m: 3.7, pra: 43.0 },
+    { id: 4, name: "Scottie Barnes", team: "TOR", gp: 25, min: 34.8, pts: 20.4, reb: 8.1, ast: 6.9, fg3m: 1.5, pra: 35.4 },
+    { id: 5, name: "Donovan Mitchell", team: "CLE", gp: 30, min: 32.5, pts: 24.8, reb: 4.6, ast: 4.9, fg3m: 3.8, pra: 34.3 },
+    { id: 6, name: "RJ Barrett", team: "TOR", gp: 26, min: 33.6, pts: 22.7, reb: 6.4, ast: 5.8, fg3m: 1.9, pra: 34.9 },
   ]
 };
 
 export default function App() {
-  const [tab, setTab] = useState('standings');
+  const [tab, setTab] = useState('players');
   const [data, setData] = useState(null);
   const [isFallback, setIsFallback] = useState(false);
   const [confFilter, setConfFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('pts');
   const [search, setSearch] = useState('');
+  const [noteInput, setNoteInput] = useState('');
+  const [watchlist, setWatchlist] = useState(() => {
+    try {
+      const saved = localStorage.getItem('bukover_watchlist');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('bukover_watchlist', JSON.stringify(watchlist));
+  }, [watchlist]);
 
   useEffect(() => {
     fetch('/nba_data.json')
@@ -34,7 +56,10 @@ export default function App() {
       })
       .then((json) => {
         if (json.standings && json.standings.length > 0) {
-          setData(json);
+          setData({
+            ...json,
+            players: json.players && json.players.length > 0 ? json.players : FALLBACK_DATA.players
+          });
           setIsFallback(false);
         } else {
           setData(FALLBACK_DATA);
@@ -46,6 +71,25 @@ export default function App() {
         setIsFallback(true);
       });
   }, []);
+
+  const toggleWatch = (player) => {
+    setWatchlist((prev) => {
+      const exists = prev.find((p) => p.id === player.id);
+      if (exists) return prev.filter((p) => p.id !== player.id);
+      return [{ ...player, note: '' }, ...prev];
+    });
+  };
+
+  const updateNote = (id, note) => {
+    setWatchlist((prev) => prev.map((p) => (p.id === id ? { ...p, note } : p)));
+  };
+
+  const filteredPlayers = useMemo(() => {
+    const list = data?.players || [];
+    return [...list]
+      .filter((p) => `${p.name} ${p.team}`.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => (b[sortBy] ?? 0) - (a[sortBy] ?? 0));
+  }, [data, search, sortBy]);
 
   const filteredStandings = useMemo(() => {
     if (!data?.standings) return [];
@@ -71,7 +115,8 @@ export default function App() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0b1120', color: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif', paddingBottom: 80 }}>
+    <div style={{ minHeight: '100vh', background: '#0b1120', color: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif', paddingBottom: 86 }}>
+      {/* HEADER */}
       <header style={{ background: '#0f172a', borderBottom: '1px solid #1e293b', padding: '14px 16px', position: 'sticky', top: 0, zIndex: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 680, margin: '0 auto' }}>
           <div>
@@ -94,17 +139,92 @@ export default function App() {
       </header>
 
       <main style={{ maxWidth: 680, margin: '0 auto', padding: '14px 12px' }}>
-        <div style={{ position: 'relative', marginBottom: 12 }}>
-          <Search size={16} color="#64748b" style={{ position: 'absolute', left: 12, top: 12 }} />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={tab === 'standings' ? 'Szukaj drużyny (np. Celtics, Raptors)...' : 'Szukaj meczu lub skrótu (np. BOS, TOR)...'}
-            style={{ width: '100%', boxSizing: 'border-box', background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px 10px 36px', color: '#f8fafc', fontSize: 14, outline: 'none' }}
-          />
-        </div>
+        {tab !== 'watchlist' && (
+          <div style={{ position: 'relative', marginBottom: 12 }}>
+            <Search size={16} color="#64748b" style={{ position: 'absolute', left: 12, top: 12 }} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                tab === 'players'
+                  ? 'Szukaj zawodnika lub klubu (np. Jokic, TOR)...'
+                  : tab === 'standings'
+                  ? 'Szukaj drużyny (np. Celtics, Raptors)...'
+                  : 'Szukaj meczu lub skrótu (np. BOS, TOR)...'
+              }
+              style={{ width: '100%', boxSizing: 'border-box', background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px 10px 36px', color: '#f8fafc', fontSize: 14, outline: 'none' }}
+            />
+          </div>
+        )}
 
+        {/* TAB: PLAYERS */}
+        {tab === 'players' && (
+          <div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 12, overflowX: 'auto' }}>
+              {[
+                { key: 'pts', label: 'PTS' },
+                { key: 'reb', label: 'REB' },
+                { key: 'ast', label: 'AST' },
+                { key: 'fg3m', label: '3PM' },
+                { key: 'pra', label: 'PRA' },
+                { key: 'min', label: 'MIN' },
+              ].map((s) => (
+                <button
+                  key={s.key}
+                  onClick={() => setSortBy(s.key)}
+                  style={{
+                    flex: 1, minWidth: 52, padding: '8px 6px', borderRadius: 8, border: '1px solid #334155',
+                    background: sortBy === s.key ? '#22c55e' : '#1e293b',
+                    color: sortBy === s.key ? '#052e16' : '#cbd5e1',
+                    fontWeight: 800, fontSize: 11, cursor: 'pointer'
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {filteredPlayers.map((p) => {
+                const isSaved = watchlist.some((w) => w.id === p.id);
+                return (
+                  <div key={p.id} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name}</div>
+                        <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                          {p.team} • {p.gp} meczów • {p.min} min/mecz
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => toggleWatch(p)}
+                        style={{
+                          background: isSaved ? 'rgba(250, 204, 21, 0.18)' : '#0f172a',
+                          border: `1px solid ${isSaved ? '#facc15' : '#334155'}`,
+                          color: isSaved ? '#facc15' : '#94a3b8',
+                          borderRadius: 8, padding: '6px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700
+                        }}
+                      >
+                        <Star size={14} fill={isSaved ? '#facc15' : 'none'} />
+                        {isSaved ? 'Zapisano' : 'Obserwuj'}
+                      </button>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, background: '#0f172a', padding: 8, borderRadius: 8, textAlign: 'center' }}>
+                      <div><div style={{ fontSize: 10, color: '#64748b' }}>PTS</div><div style={{ fontSize: 13, fontWeight: 800, color: sortBy === 'pts' ? '#22c55e' : '#f8fafc' }}>{p.pts}</div></div>
+                      <div><div style={{ fontSize: 10, color: '#64748b' }}>REB</div><div style={{ fontSize: 13, fontWeight: 700, color: sortBy === 'reb' ? '#22c55e' : '#f8fafc' }}>{p.reb}</div></div>
+                      <div><div style={{ fontSize: 10, color: '#64748b' }}>AST</div><div style={{ fontSize: 13, fontWeight: 700, color: sortBy === 'ast' ? '#22c55e' : '#f8fafc' }}>{p.ast}</div></div>
+                      <div><div style={{ fontSize: 10, color: '#64748b' }}>3PM</div><div style={{ fontSize: 13, fontWeight: 700, color: sortBy === 'fg3m' ? '#22c55e' : '#38bdf8' }}>{p.fg3m}</div></div>
+                      <div><div style={{ fontSize: 10, color: '#64748b' }}>PRA</div><div style={{ fontSize: 13, fontWeight: 800, color: sortBy === 'pra' ? '#22c55e' : '#f59e0b' }}>{p.pra}</div></div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB: STANDINGS */}
         {tab === 'standings' && (
           <div>
             <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -151,6 +271,7 @@ export default function App() {
           </div>
         )}
 
+        {/* TAB: GAMES */}
         {tab === 'games' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {filteredGames.map((g, i) => (
@@ -174,14 +295,58 @@ export default function App() {
             ))}
           </div>
         )}
+
+        {/* TAB: WATCHLIST */}
+        {tab === 'watchlist' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {watchlist.length === 0 ? (
+              <div style={{ background: '#1e293b', border: '1px dashed #334155', borderRadius: 12, padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+                Nie masz jeszcze żadnych obserwowanych zawodników. Kliknij gwiazdkę <strong>Obserwuj</strong> w zakładce <strong>Zawodnicy</strong>, żeby dodać tu swoje typy i notatki.
+              </div>
+            ) : (
+              watchlist.map((p) => (
+                <div key={p.id} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{p.name} <span style={{ color: '#94a3b8', fontSize: 12 }}>({p.team})</span></div>
+                      <div style={{ fontSize: 11, color: '#22c55e', fontWeight: 600 }}>
+                        {p.pts} PTS • {p.reb} REB • {p.ast} AST • PRA {p.pra}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => toggleWatch(p)}
+                      style={{ background: 'rgba(239,68,68,0.15)', border: 'none', color: '#f87171', borderRadius: 8, padding: 6, cursor: 'pointer' }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={p.note || ''}
+                    onChange={(e) => updateNote(p.id, e.target.value)}
+                    placeholder="Twoja notatka (np. Over 24.5 pkt, limit minut...)"
+                    style={{ width: '100%', boxSizing: 'border-box', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, padding: '8px 10px', color: '#f8fafc', fontSize: 12, outline: 'none' }}
+                  />
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </main>
 
+      {/* BOTTOM NAVIGATION */}
       <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#0f172a', borderTop: '1px solid #1e293b', display: 'flex', justifyContent: 'space-around', padding: '10px 0 12px', zIndex: 30 }}>
-        <button onClick={() => setTab('standings')} style={{ background: 'none', border: 'none', color: tab === 'standings' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-          <TrendingUp size={20} /><span>Tabela & Trendy</span>
+        <button onClick={() => setTab('players')} style={{ background: 'none', border: 'none', color: tab === 'players' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+          <Users size={19} /><span>Zawodnicy</span>
         </button>
-        <button onClick={() => setTab('games')} style={{ background: 'none', border: 'none', color: tab === 'games' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-          <Calendar size={20} /><span>Ostatnie mecze</span>
+        <button onClick={() => setTab('standings')} style={{ background: 'none', border: 'none', color: tab === 'standings' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+          <TrendingUp size={19} /><span>Tabela</span>
+        </button>
+        <button onClick={() => setTab('games')} style={{ background: 'none', border: 'none', color: tab === 'games' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+          <Calendar size={19} /><span>Mecze</span>
+        </button>
+        <button onClick={() => setTab('watchlist')} style={{ background: 'none', border: 'none', color: tab === 'watchlist' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+          <Star size={19} /><span>Moje ({watchlist.length})</span>
         </button>
       </nav>
     </div>
