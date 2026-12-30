@@ -78,6 +78,7 @@ export default function App() {
   const [propOdds, setPropOdds] = useState('1.85');
   const [awayTeamId, setAwayTeamId] = useState(null);
   const [homeTeamId, setHomeTeamId] = useState(null);
+  const [showAllMatchupPlayers, setShowAllMatchupPlayers] = useState(false);
   const [data, setData] = useState(null);
   const [isFallback, setIsFallback] = useState(false);
   const [confFilter, setConfFilter] = useState('ALL');
@@ -182,13 +183,13 @@ export default function App() {
     return meta ? meta.abbreviation : '';
   };
 
-  const getTeamLeaders = (teamId) => {
+  const getTeamPlayers = (teamId, limit = null) => {
     if (!data?.players || !teamId) return [];
     const abbr = getTeamAbbr(teamId);
-    return [...data.players]
+    const list = [...data.players]
       .filter((p) => p.team_id === Number(teamId) || (abbr && p.team === abbr))
-      .sort((a, b) => b.pts - a.pts)
-      .slice(0, 3);
+      .sort((a, b) => b.pts - a.pts);
+    return limit ? list.slice(0, limit) : list;
   };
 
   const getMatchupTips = (away, home, projTotal, awayTop, homeTop) => {
@@ -234,7 +235,6 @@ export default function App() {
       });
     }
 
-    // Alerty o kontuzjowanych liderach OUT
     const outAway = awayTop.filter((p) => getInjury(p.name)?.status === 'OUT');
     const outHome = homeTop.filter((p) => getInjury(p.name)?.status === 'OUT');
     outAway.forEach((p) => {
@@ -361,8 +361,10 @@ export default function App() {
   const projectedAwayPts = awayTeam && homeTeam ? (awayTeam.ppg + homeTeam.opp_ppg) / 2 : 0;
   const projectedHomePts = awayTeam && homeTeam ? (homeTeam.ppg + awayTeam.opp_ppg) / 2 : 0;
   const projectedTotal = projectedAwayPts + projectedHomePts;
-  const awayLeaders = getTeamLeaders(awayTeamId);
-  const homeLeaders = getTeamLeaders(homeTeamId);
+  const awayLeaders = getTeamPlayers(awayTeamId, 3);
+  const homeLeaders = getTeamPlayers(homeTeamId, 3);
+  const awayMatchupList = getTeamPlayers(awayTeamId, showAllMatchupPlayers ? null : 3);
+  const homeMatchupList = getTeamPlayers(homeTeamId, showAllMatchupPlayers ? null : 3);
 
   if (!data) {
     return (
@@ -501,7 +503,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* KALKULATOR VALUE (KURS vs HIT RATE L10) */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0f172a', borderRadius: 10, padding: '8px 12px', marginBottom: 12, border: '1px solid #1e293b' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>Kurs:</span>
@@ -788,11 +789,31 @@ export default function App() {
                         ))}
                       </div>
 
-                      <div style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1', marginBottom: 8 }}>Liderzy obu składów (kliknij dla wykresu Hit Rate)</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <div style={{ fontSize: 11, fontWeight: 800, color: '#cbd5e1' }}>
+                          {showAllMatchupPlayers ? 'Pełne składy obu drużyn' : 'Liderzy obu składów (TOP 3)'}
+                        </div>
+                        <button
+                          onClick={() => setShowAllMatchupPlayers((v) => !v)}
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 700,
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            border: `1px solid ${showAllMatchupPlayers ? '#22c55e' : '#334155'}`,
+                            background: showAllMatchupPlayers ? 'rgba(34, 197, 94, 0.16)' : '#0f172a',
+                            color: showAllMatchupPlayers ? '#4ade80' : '#94a3b8',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {showAllMatchupPlayers ? 'Pokaż tylko TOP 3' : 'Pokaż cały skład'}
+                        </button>
+                      </div>
+
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                         {[
-                          { title: getTeamAbbr(awayTeam.team_id) || awayTeam.name, list: awayLeaders },
-                          { title: getTeamAbbr(homeTeam.team_id) || homeTeam.name, list: homeLeaders },
+                          { title: getTeamAbbr(awayTeam.team_id) || awayTeam.name, list: awayMatchupList },
+                          { title: getTeamAbbr(homeTeam.team_id) || homeTeam.name, list: homeMatchupList },
                         ].map((col) => (
                           <div key={col.title} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {col.list.map((p) => {
@@ -869,7 +890,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* FILTR HOT L5 */}
                 <button
                   onClick={() => setHotOnly((h) => !h)}
                   style={{
@@ -943,7 +963,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* SORTOWANIE TABELI: BILANS / SŁABA OBRONA / ATAK */}
                 <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
                   {[
                     { key: 'win_pct', label: 'Bilans' },

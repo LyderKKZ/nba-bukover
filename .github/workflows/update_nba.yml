@@ -1,36 +1,38 @@
-name: Update NBA BukOver Data
+name: Update NBA Data
 
 on:
   schedule:
-    - cron: '0 7 * * *'
-  workflow_dispatch:
+    # 07:00 UTC (08:00 CET) oraz 17:00 UTC (18:00 CET - świeże kontuzje przed meczami)
+    - cron: '0 7,17 * * *'
+  workflow_dispatch: # pozwala uruchomić ręcznie z zakładki Actions na GitHubie
 
 permissions:
   contents: write
 
 jobs:
-  fetch-data:
+  update:
     runs-on: ubuntu-latest
     steps:
-      - name: Pobierz repozytorium
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Zainstaluj Pythona
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Zainstaluj zależności
+      - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install nba_api pandas
 
-      - name: Uruchom skrypt pobierania danych
+      - name: Run fetch_nba.py
         run: python scripts/fetch_nba.py
 
-      - name: Zapisz zaktualizowany plik JSON
+      - name: Commit and push updated data
         run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/nba_data.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update NBA BukOver data" && git push)
+          git diff --cached --quiet || git commit -m "Auto-update nba_data.json"
+          git push
