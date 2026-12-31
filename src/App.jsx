@@ -379,12 +379,19 @@ export default function App() {
       {/* HEADER */}
       <header style={{ background: '#0f172a', borderBottom: '1px solid #1e293b', padding: '14px 16px', position: 'sticky', top: 0, zIndex: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 680, margin: '0 auto' }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>
-              NBA <span style={{ color: '#22c55e' }}>BukOver</span>
-            </h1>
-            <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-              Sezon {data.season} • {data.players?.length || 0} graczy • {data.updated_at}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img
+              src="/icon.png"
+              alt="NBA BukOver"
+              style={{ width: 38, height: 38, borderRadius: 10, border: '1px solid #1e293b', objectFit: 'cover' }}
+            />
+            <div>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>
+                NBA <span style={{ color: '#22c55e' }}>BukOver</span>
+              </h1>
+              <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                Sezon {data.season} • {data.players?.length || 0} graczy • {data.updated_at}
+              </div>
             </div>
           </div>
           <span
