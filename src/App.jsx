@@ -108,6 +108,7 @@ export default function App() {
   const [tab, setTab] = useState('games');
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [dailyStat, setDailyStat] = useState('pts');
   const [propStat, setPropStat] = useState('pts');
   const [propLine, setPropLine] = useState(20.5);
   const [propOdds, setPropOdds] = useState('1.85');
@@ -314,6 +315,9 @@ export default function App() {
   const dailyPicks = useMemo(() => {
     if (!data?.today_games?.length || !data?.players?.length) return [];
     const picks = [];
+    const deltaThreshold = dailyStat === 'pts' || dailyStat === 'pra' || dailyStat === 'pr' || dailyStat === 'pa' ? 1.5 : 0.6;
+    const smallThreshold = 0;
+
     data.today_games.forEach((g) => {
       const away = getTeamById(g.visitor_team_id);
       const home = getTeamById(g.home_team_id);
@@ -322,15 +326,15 @@ export default function App() {
       const checkSide = (players, opp, isOppB2B) => {
         players.slice(0, 4).forEach((p) => {
           if (getInjury(p.name)?.status === 'OUT') return;
-          const delta = getL5Delta(p, 'pts');
+          const delta = getL5Delta(p, dailyStat);
           const weakDef = opp.opp_ppg >= 115;
           let score = 0;
           const reasons = [];
 
-          if (delta !== null && delta >= 1.5) {
+          if (delta !== null && delta >= deltaThreshold) {
             score += 2;
             reasons.push(`Forma L5 +${delta}`);
-          } else if (delta !== null && delta > 0) {
+          } else if (delta !== null && delta > smallThreshold) {
             score += 1;
             reasons.push(`L5 +${delta}`);
           }
@@ -347,6 +351,7 @@ export default function App() {
             picks.push({
               player: p,
               oppAbbr: getTeamAbbr(opp.team_id) || opp.name,
+              val: getStatValue(p, dailyStat),
               score,
               reasons,
               delta,
@@ -360,7 +365,7 @@ export default function App() {
     });
 
     return picks.sort((a, b) => b.score - a.score || (b.delta ?? 0) - (a.delta ?? 0)).slice(0, 6);
-  }, [data, b2bTeams]);
+  }, [data, b2bTeams, dailyStat]);
 
   const getMatchupTips = (away, home, projTotal, awayTop, homeTop) => {
     if (!away || !home) return [];
@@ -929,23 +934,48 @@ export default function App() {
             {/* TAB: GAMES + DAILY PICKS + H2H MATCHUP */}
             {tab === 'games' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {dailyPicks.length > 0 && (
-                  <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.10), rgba(245,158,11,0.08))', border: '1px solid #334155', borderRadius: 14, padding: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#fbbf24', marginBottom: 8, textTransform: 'uppercase' }}>
-                      <Zap size={15} /> Overy dnia (Skaner)
-                    </div>
+                <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.10), rgba(245,158,11,0.08))', border: '1px solid #334155', borderRadius: 14, padding: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#fbbf24', marginBottom: 8, textTransform: 'uppercase' }}>
+                    <Zap size={15} /> Overy dnia (Skaner)
+                  </div>
+
+                  {/* PRZEŁĄCZNIK KATEGORII */}
+                  <div style={{ display: 'flex', gap: 5, marginBottom: 10, overflowX: 'auto', paddingBottom: 2 }}>
+                    {['pts', 'reb', 'ast', 'fg3m', 'pra', 'pr', 'pa', 'ra'].map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => setDailyStat(st)}
+                        style={{
+                          flex: 1,
+                          minWidth: 42,
+                          padding: '6px 4px',
+                          borderRadius: 7,
+                          border: '1px solid #334155',
+                          background: dailyStat === st ? '#22c55e' : '#0f172a',
+                          color: dailyStat === st ? '#052e16' : '#cbd5e1',
+                          fontWeight: 800,
+                          fontSize: 10,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {STAT_LABELS[st]}
+                      </button>
+                    ))}
+                  </div>
+
+                  {dailyPicks.length > 0 ? (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
                       {dailyPicks.map((item) => (
                         <div
                           key={item.player.id}
-                          onClick={() => openPlayer(item.player, 'pts')}
+                          onClick={() => openPlayer(item.player, dailyStat)}
                           style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 10, padding: 8, cursor: 'pointer' }}
                         >
                           <div style={{ fontSize: 12, fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.player.name}</span>
                           </div>
                           <div style={{ fontSize: 10, color: '#22c55e', fontWeight: 700, marginTop: 2 }}>
-                            {item.player.pts} PTS vs {item.oppAbbr}
+                            {item.val} {STAT_LABELS[dailyStat]} vs {item.oppAbbr}
                           </div>
                           <div style={{ fontSize: 9, color: '#94a3b8', marginTop: 2 }}>
                             {item.reasons.join(' • ')}
@@ -953,8 +983,12 @@ export default function App() {
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', padding: '10px 4px' }}>
+                      Brak silnych sygnałów dla kategorii {STAT_LABELS[dailyStat]} w dzisiejszych meczach.
+                    </div>
+                  )}
+                </div>
 
                 {data.today_games && data.today_games.length > 0 && (
                   <div>
