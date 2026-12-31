@@ -1,8 +1,15 @@
+<<<<<<< HEAD
 name: Update NBA Lineups
 
 on:
   schedule:
     # Co 30 minut w godzinach 22:00-05:59 UTC (23:00-06:59 czasu PL)
+=======
+﻿name: Update NBA Lineups
+
+on:
+  schedule:
+>>>>>>> 6dce41f (Dodanie automatycznego pobierania skladow i kontuzji (lineups.json))
     - cron: '*/30 22-23,0-5 * * *'
   workflow_dispatch:
 
