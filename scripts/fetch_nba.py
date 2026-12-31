@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import time
 import urllib.request
 from datetime import datetime
@@ -17,13 +18,14 @@ SEASON = "2026-27"
 
 
 def safe_call(fn, *args, **kwargs):
+    kwargs.setdefault("timeout", 60)
     for attempt in range(3):
         try:
-            time.sleep(1.2)
+            time.sleep(1.5)
             return fn(*args, **kwargs)
         except Exception as e:
             print(f"Próba {attempt + 1} nieudana: {e}")
-            time.sleep(3)
+            time.sleep(5)
     return None
 
 
@@ -190,6 +192,14 @@ def main():
 
     # 6. Kontuzje (ESPN)
     injuries_map = fetch_injuries()
+
+    # ZABEZPIECZENIE: Nie nadpisuj dobrego pliku pustymi danymi z API
+    if len(standings_list) == 0 or len(players_list) == 0:
+        print(
+            f"BŁĄD: Puste dane z API (standings={len(standings_list)}, "
+            f"players={len(players_list)}). Przerywam bez nadpisywania {OUTPUT_PATH}!"
+        )
+        sys.exit(1)
 
     payload = {
         "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
