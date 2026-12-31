@@ -83,7 +83,6 @@ const STAT_LABELS = {
   min: 'MIN',
 };
 
-// Helper: obliczanie statystyk kombinowanych (P+R, P+A, R+A)
 const getStatValue = (obj, stat) => {
   if (!obj) return 0;
   if (stat === 'pr') return Number(((obj.pts ?? 0) + (obj.reb ?? 0)).toFixed(1));
@@ -97,7 +96,6 @@ const getStatValue = (obj, stat) => {
   return Number(obj[stat] ?? 0);
 };
 
-// Helper: wczorajsza data względem today_date (YYYY-MM-DD)
 const getYesterdayStr = (todayStr) => {
   if (!todayStr) return null;
   const d = new Date(`${todayStr}T12:00:00Z`);
@@ -123,6 +121,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState('pts');
   const [hotOnly, setHotOnly] = useState(false);
   const [search, setSearch] = useState('');
+
   const [watchlist, setWatchlist] = useState(() => {
     try {
       const saved = localStorage.getItem('bukover_watchlist');
@@ -132,9 +131,26 @@ export default function App() {
     }
   });
 
+  const [coupons, setCoupons] = useState(() => {
+    try {
+      const saved = localStorage.getItem('bukover_coupons');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newCouponTitle, setNewCouponTitle] = useState('');
+  const [newCouponStake, setNewCouponStake] = useState('');
+  const [newCouponOdds, setNewCouponOdds] = useState('');
+  const [showCouponForm, setShowCouponForm] = useState(false);
+
   useEffect(() => {
     localStorage.setItem('bukover_watchlist', JSON.stringify(watchlist));
   }, [watchlist]);
+
+  useEffect(() => {
+    localStorage.setItem('bukover_coupons', JSON.stringify(coupons));
+  }, [coupons]);
 
   useEffect(() => {
     fetch('/nba_data.json')
@@ -174,6 +190,34 @@ export default function App() {
         setIsFallback(true);
       });
   }, []);
+
+  const addCoupon = (e) => {
+    e.preventDefault();
+    if (!newCouponTitle.trim()) return;
+    setCoupons((prev) => [
+      {
+        id: Date.now(),
+        title: newCouponTitle.trim(),
+        stake: newCouponStake,
+        odds: newCouponOdds,
+        result: 'pending',
+        date: new Date().toLocaleDateString('pl-PL'),
+      },
+      ...prev,
+    ]);
+    setNewCouponTitle('');
+    setNewCouponStake('');
+    setNewCouponOdds('');
+    setShowCouponForm(false);
+  };
+
+  const updateCoupon = (id, field, value) => {
+    setCoupons((prev) => prev.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
+  };
+
+  const removeCoupon = (id) => {
+    setCoupons((prev) => prev.filter((c) => c.id !== id));
+  };
 
   const getInjury = (name) => {
     if (!name || !data?.injuries) return null;
@@ -220,7 +264,6 @@ export default function App() {
     return meta ? meta.abbreviation : '';
   };
 
-  // Wykrywanie Back-to-Back (drużyna grała wczoraj)
   const b2bTeams = useMemo(() => {
     const set = new Set();
     const yesterday = getYesterdayStr(data?.today_date);
@@ -268,7 +311,6 @@ export default function App() {
     return limit ? list.slice(0, limit) : list;
   };
 
-  // Skaner: Najlepsze Overy dnia (Daily Picks)
   const dailyPicks = useMemo(() => {
     if (!data?.today_games?.length || !data?.players?.length) return [];
     const picks = [];
@@ -423,34 +465,35 @@ export default function App() {
     setWatchlist((prev) => prev.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
   };
 
-  // Podsumowanie trackera typów w zakładce Moje
   const trackerStats = useMemo(() => {
     let won = 0;
     let lost = 0;
     let staked = 0;
     let profit = 0;
-    watchlist.forEach((p) => {
-      const s = parseFloat(String(p.stake || '').replace(',', '.')) || 0;
-      const o = parseFloat(String(p.odds || '').replace(',', '.')) || 0;
-      if (p.result === 'W') {
+    const processItem = (item) => {
+      const s = parseFloat(String(item.stake || '').replace(',', '.')) || 0;
+      const o = parseFloat(String(item.odds || '').replace(',', '.')) || 0;
+      if (item.result === 'W') {
         won += 1;
         if (s > 0 && o > 1) {
           staked += s;
           profit += s * (o - 1);
         }
-      } else if (p.result === 'L') {
+      } else if (item.result === 'L') {
         lost += 1;
         if (s > 0) {
           staked += s;
           profit -= s;
         }
       }
-    });
+    };
+    watchlist.forEach(processItem);
+    coupons.forEach(processItem);
     const settled = won + lost;
     const winRate = settled > 0 ? Math.round((won / settled) * 100) : 0;
     const roi = staked > 0 ? Math.round((profit / staked) * 100) : 0;
     return { won, lost, settled, winRate, profit, roi };
-  }, [watchlist]);
+  }, [watchlist, coupons]);
 
   const filteredPlayers = useMemo(() => {
     const statKey = sortBy === 'min' ? 'pts' : sortBy;
@@ -886,7 +929,6 @@ export default function App() {
             {/* TAB: GAMES + DAILY PICKS + H2H MATCHUP */}
             {tab === 'games' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {/* DAILY PICKS */}
                 {dailyPicks.length > 0 && (
                   <div style={{ background: 'linear-gradient(135deg, rgba(34,197,94,0.10), rgba(245,158,11,0.08))', border: '1px solid #334155', borderRadius: 14, padding: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#fbbf24', marginBottom: 8, textTransform: 'uppercase' }}>
@@ -1265,10 +1307,10 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB: WATCHLIST + TRACKER ROI */}
+            {/* TAB: WATCHLIST + MOJE KUPONY + TRACKER ROI */}
             {tab === 'watchlist' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {watchlist.length > 0 && (
+                {(watchlist.length > 0 || coupons.length > 0) && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 10, textAlign: 'center' }}>
                     <div>
                       <div style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700 }}>TRAFIONE (W-L)</div>
@@ -1292,9 +1334,124 @@ export default function App() {
                   </div>
                 )}
 
+                {/* SEKCJA: MOJE KUPONY */}
+                <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showCouponForm || coupons.length > 0 ? 10 : 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#f8fafc' }}>
+                      Moje kupony ({coupons.length})
+                    </div>
+                    <button
+                      onClick={() => setShowCouponForm((v) => !v)}
+                      style={{
+                        background: showCouponForm ? '#334155' : '#22c55e',
+                        color: showCouponForm ? '#f8fafc' : '#052e16',
+                        border: 'none',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {showCouponForm ? 'Anuluj' : '+ Dodaj kupon'}
+                    </button>
+                  </div>
+
+                  {showCouponForm && (
+                    <form onSubmit={addCoupon} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: coupons.length > 0 ? 10 : 0, background: '#0f172a', padding: 10, borderRadius: 8 }}>
+                      <input
+                        type="text"
+                        value={newCouponTitle}
+                        onChange={(e) => setNewCouponTitle(e.target.value)}
+                        placeholder="Typ / Kupon (np. BOS -4.5 lub Jokic over 29.5 + Tatum 3PM)"
+                        required
+                        style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '8px 10px', color: '#f8fafc', fontSize: 12, outline: 'none' }}
+                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6 }}>
+                        <input
+                          type="text"
+                          value={newCouponStake}
+                          onChange={(e) => setNewCouponStake(e.target.value)}
+                          placeholder="Stawka (np. 50)"
+                          style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '6px 8px', color: '#f8fafc', fontSize: 11, outline: 'none' }}
+                        />
+                        <input
+                          type="text"
+                          value={newCouponOdds}
+                          onChange={(e) => setNewCouponOdds(e.target.value)}
+                          placeholder="Kurs (np. 2.15)"
+                          style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '6px 8px', color: '#f8fafc', fontSize: 11, outline: 'none' }}
+                        />
+                        <button
+                          type="submit"
+                          style={{ background: '#22c55e', color: '#052e16', border: 'none', borderRadius: 6, padding: '6px 12px', fontSize: 11, fontWeight: 800, cursor: 'pointer' }}
+                        >
+                          Zapisz
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {coupons.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {coupons.map((c) => (
+                        <div key={c.id} style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>{c.title}</div>
+                              <div style={{ fontSize: 10, color: '#64748b' }}>{c.date}</div>
+                            </div>
+                            <button onClick={() => removeCoupon(c.id)} style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 2 }}>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: 6, alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              value={c.stake || ''}
+                              onChange={(e) => updateCoupon(c.id, 'stake', e.target.value)}
+                              placeholder="Stawka"
+                              style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '5px 7px', color: '#f8fafc', fontSize: 11, outline: 'none' }}
+                            />
+                            <input
+                              type="text"
+                              value={c.odds || ''}
+                              onChange={(e) => updateCoupon(c.id, 'odds', e.target.value)}
+                              placeholder="Kurs"
+                              style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, padding: '5px 7px', color: '#f8fafc', fontSize: 11, outline: 'none' }}
+                            />
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              {['pending', 'W', 'L'].map((st) => (
+                                <button
+                                  key={st}
+                                  onClick={() => updateCoupon(c.id, 'result', st)}
+                                  style={{
+                                    flex: 1,
+                                    padding: '5px 0',
+                                    borderRadius: 6,
+                                    border: '1px solid #334155',
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    background: c.result === st ? (st === 'W' ? '#22c55e' : st === 'L' ? '#ef4444' : '#475569') : '#1e293b',
+                                    color: c.result === st ? '#052e16' : '#94a3b8',
+                                  }}
+                                >
+                                  {st === 'pending' ? '?' : st}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* SEKCJA: OBSERWOWANI ZAWODNICY */}
                 {watchlist.length === 0 ? (
-                  <div style={{ background: '#1e293b', border: '1px dashed #334155', borderRadius: 12, padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
-                    Nie masz jeszcze żadnych obserwowanych zawodników. Kliknij gwiazdkę <strong>Obserwuj</strong> przy wybranym graczu, żeby dodać tu swoje typy, stawki i notatki.
+                  <div style={{ background: '#1e293b', border: '1px dashed #334155', borderRadius: 12, padding: 20, textAlign: 'center', color: '#94a3b8', fontSize: 12 }}>
+                    Nie masz jeszcze obserwowanych zawodników. Kliknij gwiazdkę <strong>Obserwuj</strong> przy wybranym graczu, żeby mieć go tutaj pod ręką.
                   </div>
                 ) : (
                   watchlist.map((p) => (
@@ -1385,7 +1542,7 @@ export default function App() {
           <Users size={19} /><span>Zawodnicy</span>
         </button>
         <button onClick={() => { setSelectedTeam(null); setSelectedPlayer(null); setTab('watchlist'); }} style={{ background: 'none', border: 'none', color: tab === 'watchlist' ? '#22c55e' : '#64748b', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
-          <Star size={19} /><span>Moje ({watchlist.length})</span>
+          <Star size={19} /><span>Moje ({watchlist.length + coupons.length})</span>
         </button>
       </nav>
     </div>
